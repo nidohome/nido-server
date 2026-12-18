@@ -1,0 +1,60 @@
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+
+type Param = string | number | bigint | null | Uint8Array;
+
+/** Dünne Hülle um SQLite. Objekte liegen als JSON in der Spalte `data`. */
+export class Db {
+  readonly sql: DatabaseSync;
+  readonly file: string;
+  constructor(dataDir: string) {
+    this.file = join(dataDir, 'nido.db');
+    this.sql = new DatabaseSync(this.file);
+    this.sql.exec(`
+      PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;
+      CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS objects (kind TEXT NOT NULL, id TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, PRIMARY KEY (kind, id));
+      CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, color TEXT NOT NULL,
+        rooms TEXT NOT NULL DEFAULT '[]', expires INTEGER, pass TEXT, pin TEXT, home INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        device TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, user TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, remote INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, level TEXT NOT NULL, text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, source TEXT NOT NULL, rel TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, hash TEXT,
+        taken INTEGER NOT NULL, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL, mtime INTEGER NOT NULL,
+        lat REAL, lon REAL, camera TEXT, owner TEXT NOT NULL DEFAULT '', thumb INTEGER NOT NULL DEFAULT 0, deleted INTEGER, UNIQUE (source, rel));
+      CREATE INDEX IF NOT EXISTS photos_taken ON photos (taken DESC);
+      CREATE INDEX IF NOT EXISTS photos_hash ON photos (hash);
+      CREATE TABLE IF NOT EXISTS favorites (user_id TEXT NOT NULL, photo_id TEXT NOT NULL, PRIMARY KEY (user_id, photo_id));
+      CREATE TABLE IF NOT EXISTS albums (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, shared TEXT NOT NULL DEFAULT '[]', updated INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS album_photos (album_id TEXT NOT NULL REFERENCES albums(id) ON DELETE CASCADE, photo_id TEXT NOT NULL, PRIMARY KEY (album_id, photo_id));
+      CREATE TABLE IF NOT EXISTS file_trash (id TEXT PRIMARY KEY, source TEXT NOT NULL, rel TEXT NOT NULL, name TEXT NOT NULL, dir INTEGER NOT NULL, size INTEGER NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, source TEXT NOT NULL, rel TEXT NOT NULL, name TEXT NOT NULL, user_id TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, source TEXT NOT NULL, rel TEXT NOT NULL, data TEXT NOT NULL, UNIQUE (source, rel));
+      CREATE TABLE IF NOT EXISTS progress (user_id TEXT NOT NULL, media_id TEXT NOT NULL, sec REAL NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, media_id));
+    `);
+  }
+  all<T>(q: string, ...p: Param[]): T[] { return this.sql.prepare(q).all(...p) as T[]; }
+  one<T>(q: string, ...p: Param[]): T | undefined { return this.sql.prepare(q).get(...p) as T | undefined; }
+  run(q: string, ...p: Param[]) { return this.sql.prepare(q).run(...p); }
+
+  get<T>(key: string, fallback: T): T {
+    const r = this.one<{ data: string }>('SELECT data FROM kv WHERE key = ?', key);
+    return r ? (JSON.parse(r.data) as T) : fallback;
+  }
+  set(key: string, value: unknown) {
+    this.run('INSERT INTO kv (key, data) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET data = excluded.data', key, JSON.stringify(value));
+  }
+  list<T>(kind: string): T[] {
+    return this.all<{ data: string }>('SELECT data FROM objects WHERE kind = ? ORDER BY pos, rowid', kind).map((r) => JSON.parse(r.data) as T);
+  }
+  put<T extends { id: string }>(kind: string, obj: T) {
+    this.run('INSERT INTO objects (kind, id, data) VALUES (?, ?, ?) ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data', kind, obj.id, JSON.stringify(obj));
+  }
+  drop(kind: string, id: string) { return this.run('DELETE FROM objects WHERE kind = ? AND id = ?', kind, id).changes > 0; }
+  tx<T>(fn: () => T): T {
+    this.sql.exec('BEGIN IMMEDIATE');
+    try { const r = fn(); this.sql.exec('COMMIT'); return r; } catch (e) { this.sql.exec('ROLLBACK'); throw e; }
+  }
+  close() { this.sql.close(); }
+}

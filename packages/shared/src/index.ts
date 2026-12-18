@@ -1,0 +1,276 @@
+/** Gemeinsame Typen von Server und Apps. Eine Hue-Lampe sieht hier genauso aus wie eine WiZ-Lampe. */
+
+export const PROTOCOL_VERSION = 1;
+
+export type Role = 'admin' | 'member' | 'guest' | 'wall';
+
+export type DeviceType =
+  | 'light' | 'switch' | 'plug' | 'cover' | 'lock' | 'sensor' | 'camera'
+  | 'climate' | 'tv' | 'vacuum' | 'appliance' | 'garden' | 'energy' | 'nas';
+
+export type Capability =
+  | 'on' | 'brightness' | 'color' | 'kelvin' | 'position' | 'targetTemp' | 'lock' | 'latch' | 'wake' | 'snapshot';
+
+export interface DeviceState {
+  on?: boolean;
+  /** 1–100 */
+  brightness?: number;
+  /** #rrggbb */
+  color?: string;
+  kelvin?: number;
+  colorMode?: 'color' | 'temp';
+  /** 0 = zu, 100 = offen */
+  position?: number;
+  targetTemp?: number;
+  temperature?: number;
+  humidity?: number;
+  battery?: number;
+  powerW?: number;
+  energyKwh?: number;
+  locked?: boolean;
+  /** true = Tür/Fenster offen */
+  open?: boolean;
+  motion?: boolean;
+  water?: boolean;
+  storageUsed?: number;
+  storageTotal?: number;
+}
+
+/** Was man einem Gerät sagen kann */
+export interface DeviceCommand {
+  on?: boolean;
+  brightness?: number;
+  color?: string;
+  kelvin?: number;
+  position?: number;
+  targetTemp?: number;
+  lock?: 'lock' | 'unlock' | 'latch';
+  wake?: boolean;
+}
+
+export interface NidoDevice {
+  id: string;
+  name: string;
+  roomId: string;
+  type: DeviceType;
+  brand: string;
+  model?: string;
+  integration: string;
+  capabilities: Capability[];
+  state: DeviceState;
+  online: boolean;
+  favorite: boolean;
+  /** Technische Adresse (IP, Node-ID …). Nur Admins bekommen sie zu sehen. */
+  address?: Record<string, unknown>;
+  error?: string;
+  updatedAt: number;
+}
+
+export interface DiscoveredDevice {
+  key: string;
+  name: string;
+  type: DeviceType;
+  brand: string;
+  model?: string;
+  capabilities: Capability[];
+  address: Record<string, unknown>;
+  state?: DeviceState;
+}
+
+export interface Room { id: string; name: string; icon: string; accent?: string }
+
+export interface SceneAction { deviceId: string; command: DeviceCommand }
+export interface Scene { id: string; name: string; icon: string; accent: string; actions: SceneAction[] }
+
+export type Trigger =
+  | { type: 'time'; at: string; days?: number[] }
+  | { type: 'sun'; event: 'sunrise' | 'sunset'; offsetMin?: number }
+  | { type: 'device'; deviceId: string; key: keyof DeviceState; op: '==' | '!=' | '>' | '<'; value: boolean | number | string }
+  | { type: 'online'; deviceId: string; online: boolean }
+  | { type: 'presence'; event: 'first-home' | 'all-away' };
+
+export type Condition =
+  | { type: 'time'; from: string; to: string }
+  | { type: 'sun'; is: 'up' | 'down' }
+  | { type: 'device'; deviceId: string; key: keyof DeviceState; op: '==' | '!=' | '>' | '<'; value: boolean | number | string }
+  | { type: 'presence'; is: 'home' | 'away' };
+
+export type AutomationAction =
+  | { type: 'device'; deviceId: string; command: DeviceCommand }
+  | { type: 'scene'; sceneId: string }
+  | { type: 'delay'; seconds: number }
+  | { type: 'notify'; text: string };
+
+export interface Automation {
+  id: string;
+  name: string;
+  enabled: boolean;
+  triggers: Trigger[];
+  conditions: Condition[];
+  actions: AutomationAction[];
+  lastRun?: number;
+  lastResult?: string;
+}
+
+export interface NidoUser {
+  id: string;
+  name: string;
+  role: Role;
+  color: string;
+  /** Gäste und Wand-Geräte: erlaubte Räume. Leer = keine */
+  roomIds: string[];
+  /** Gäste: Zugang endet automatisch */
+  expiresAt?: number;
+  hasPin: boolean;
+  home: boolean;
+  createdAt: number;
+}
+
+export interface NidoSession {
+  id: string;
+  userId: string;
+  userName: string;
+  deviceName: string;
+  kind: 'browser' | 'app' | 'wall';
+  createdAt: number;
+  lastSeen: number;
+  current: boolean;
+}
+
+export interface AuditEntry { id: number; at: number; userName: string; action: string; detail: string; remote: boolean }
+export interface Notification { id: number; at: number; level: 'info' | 'warn' | 'alarm'; text: string }
+
+export interface PluginManifest {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description?: string;
+  kind: 'integration' | 'service' | 'addon';
+  permissions: PluginPermission[];
+  main: string;
+  /** Felder für das Einstellungs-Formular */
+  config?: PluginConfigField[];
+}
+export type PluginPermission = 'network' | 'storage:read' | 'storage:write' | 'bluetooth';
+export interface PluginConfigField { key: string; label: string; type: 'text' | 'password' | 'number' | 'boolean'; default?: string | number | boolean; hint?: string }
+export interface PluginInfo extends PluginManifest {
+  builtin: boolean;
+  installed: boolean;
+  enabled: boolean;
+  status: 'running' | 'stopped' | 'starting' | 'crashed';
+  error?: string;
+  values?: Record<string, unknown>;
+  updateAvailable?: string;
+}
+
+export interface StorageSource {
+  id: string;
+  name: string;
+  path: string;
+  /** Nido darf außerhalb seines eigenen Ordners schreiben */
+  writable: boolean;
+  /** Wofür die Quelle genutzt wird */
+  uses: Array<'photos' | 'files' | 'media'>;
+  /** Wer sie sieht. Leer = nur Admins; '*' = alle Mitglieder */
+  access: string[];
+  /** Hier legt Nido neue Uploads ab (genau eine Quelle) */
+  primary: boolean;
+  online?: boolean;
+  free?: number;
+  total?: number;
+}
+
+export interface FileEntry { name: string; path: string; dir: boolean; size: number; mtime: number; mime?: string; writable: boolean }
+
+export interface Photo {
+  id: string;
+  name: string;
+  kind: 'photo' | 'video';
+  takenAt: number;
+  width: number;
+  height: number;
+  size: number;
+  lat?: number;
+  lon?: number;
+  camera?: string;
+  favorite: boolean;
+  ownerId: string;
+  hasThumb: boolean;
+  deletedAt?: number;
+}
+export interface Album { id: string; name: string; ownerId: string; ownerName: string; sharedWith: string[]; count: number; coverId?: string; updatedAt: number }
+
+export interface MediaItem {
+  id: string;
+  kind: 'movie' | 'episode' | 'music';
+  title: string;
+  /** Serie bzw. Interpret */
+  group?: string;
+  season?: number;
+  episode?: number;
+  year?: number;
+  size: number;
+  mime: string;
+  positionSec: number;
+  addedAt: number;
+}
+
+export type Module = 'home' | 'storage';
+export interface LinkState { role: Module; name: string; address?: string; online: boolean }
+
+export interface HomeInfo {
+  homeName: string;
+  version: string;
+  protocol: number;
+  setupDone: boolean;
+  /** Was hier läuft: Nido Home (Geräte), Nido Speicher (Fotos, Dateien, Medien) oder beides */
+  modules: Module[];
+  /** Was erreichbar ist, auch über eine Verknüpfung */
+  services: string[];
+  /** 0 = kein HTTPS */
+  httpsPort: number;
+  demo: boolean;
+}
+
+export interface HomeSettings {
+  homeName: string;
+  city: string;
+  lat: number;
+  lon: number;
+  /** Türen von unterwegs überhaupt erlauben */
+  remoteLocks: boolean;
+  storeEnabled: boolean;
+  storeUrl: string;
+  backupPath: string;
+}
+
+export interface Snapshot {
+  devices: NidoDevice[];
+  rooms: Room[];
+  scenes: Scene[];
+  automations: Automation[];
+  me: NidoUser;
+  users: NidoUser[];
+  notifications: Notification[];
+  settings: HomeSettings;
+  modules: Module[];
+  services: string[];
+  link: LinkState | null;
+}
+
+export type ServerEvent =
+  | { type: 'snapshot'; data: Snapshot }
+  | { type: 'device'; data: NidoDevice }
+  | { type: 'device-removed'; id: string }
+  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' }
+  | { type: 'notification'; data: Notification }
+  | { type: 'result'; id: string; ok: boolean; error?: string; needsPin?: boolean }
+  | { type: 'photo-progress'; done: number; total: number }
+  | { type: 'bye'; reason: string };
+
+export type ClientMessage =
+  | { type: 'auth'; token?: string }
+  | { type: 'command'; id: string; deviceId: string; command: DeviceCommand; pin?: string }
+  | { type: 'scene'; id: string; sceneId: string }
+  | { type: 'ping' };

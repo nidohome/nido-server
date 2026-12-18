@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/release
+data
+deploy
+docs
+os
+.git
+.github
+**/android
+*.md
+data-home
+data-speicher

@@ -1,0 +1,15 @@
+# Add-on: den Speicher als Netzlaufwerk im Windows-Explorer und Finder.
+# Vorher in der Datei .env einen eigenen Namen und ein eigenes Passwort setzen. Ohne beides startet es absichtlich nicht.
+#   docker compose -f docker-compose.yml -f samba.yml up -d
+#   \\nido.local\Nido
+services:
+  samba:
+    image: dockurr/samba:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      NAME: Nido
+      USER: ${SMB_USER:?Bitte SMB_USER in .env setzen}
+      PASS: ${SMB_PASS:?Bitte SMB_PASS in .env setzen}
+    volumes:
+      - ${NIDO_STORAGE:-./storage}:/storage

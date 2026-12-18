@@ -1,0 +1,23 @@
+{
+  "name": "nido",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nido – dein Zuhause, deine Fotos, deine Dateien. Selbst gehostet.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "npm run start -w @nido/server",
+    "start:home": "node apps/server/src/main.ts --nur=home",
+    "start:speicher": "node apps/server/src/main.ts --nur=speicher --port=8090 --https=8453 --daten=data-speicher",
+    "dev": "npm run dev -w @nido/server",
+    "build": "npm run build -w @nido/control -w @nido/photos -w @nido/files -w @nido/media -w @nido/admin -w @nido/dashboard",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test -w @nido/server"
+  }
+}

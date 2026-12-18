@@ -1,0 +1,19 @@
+# Add-on: Jellyfin rechnet Filme um, die ein Gerät nicht direkt abspielen kann, und bringt Apps für den Fernseher mit.
+#   docker compose -f docker-compose.yml -f jellyfin.yml up -d
+#   http://nido.local:8096
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    restart: unless-stopped
+    network_mode: host
+    security_opt: ["no-new-privileges:true"]
+    # Grafikchip zum Umrechnen nutzen (Intel/AMD). Auskommentieren, wenn es /dev/dri gibt.
+    # devices: [/dev/dri:/dev/dri]
+    volumes:
+      - jellyfin-config:/config
+      - jellyfin-cache:/cache
+      - ${NIDO_STORAGE:-./storage}:/media:ro
+
+volumes:
+  jellyfin-config:
+  jellyfin-cache:

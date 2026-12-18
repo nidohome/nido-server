@@ -1,0 +1,21 @@
+.shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; max-width: 1380px; margin: 0 auto; }
+.side { position: sticky; top: 0; height: 100dvh; padding: calc(26px + var(--safe-t)) 14px 20px 22px; display: flex; flex-direction: column; gap: 3px; overflow-y: auto; } .side .brand { display: flex; align-items: center; gap: 12px; padding: 0 10px 18px; } .side .brand .logo { width: 42px; height: 42px; } .side .brand b { font: 400 26px/1 'Instrument Serif', serif; }
+.side button, .menu button { display: flex; align-items: center; gap: 13px; min-height: 44px; padding: 0 14px; border-radius: 14px; color: var(--dim); font-weight: 500; text-align: left; transition: background 0.2s, color 0.2s; } .side button:hover { background: var(--card); } .side button[aria-current] { background: rgba(255, 179, 103, 0.16); color: #ffd3a4; }
+.menu { display: grid; gap: 2px; } .menu button { min-height: 56px; color: var(--text); padding: 0 4px; border-radius: 0; border-bottom: 1px solid var(--line); } .menu button:last-child { border: 0; } .menu svg:first-child { color: var(--accent); } .menu svg:last-child { margin-left: auto; color: var(--faint); }
+.admin { padding: calc(26px + var(--safe-t)) 26px 80px; animation: up 0.4s var(--ease); min-width: 0; } .admin section { margin-top: 30px; }
+.sec { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 8px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; } .head > p { flex: 1 1 260px; max-width: 60ch; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.plain { text-align: left; min-width: 0; } .setup { width: 100%; max-width: 420px; animation: up 0.5s var(--ease); }
+.pick { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border-radius: 12px; text-align: left; } .pick:hover { background: var(--card-2); } .pick svg { color: var(--accent); flex: none; }
+.input.short { width: auto; min-height: 40px; padding: 6px 12px; } .rooms { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; } .rooms legend { margin-bottom: 8px; padding: 0; }
+.part { padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; } .sheet .part { margin: 0; } .rule { display: flex; gap: 10px; align-items: flex-start; } .rule .grow { display: flex; flex-direction: column; gap: 8px; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; } .days button { min-height: 40px; border-radius: 12px; background: var(--card); color: var(--faint); font-size: 13px; font-weight: 600; } .days button[aria-pressed='true'] { background: rgba(255, 179, 103, 0.22); color: #ffd3a4; }
+.flow { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 14px 0; } .flow dt { color: var(--accent); font-weight: 600; font-size: 14px; } .flow dd { margin: 0; }
+input[type='range'] { accent-color: var(--accent); height: 34px; } input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--accent); }
+.todo { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; } .todo svg:first-child { color: var(--accent); flex: none; } .todo.done svg:first-child { color: var(--mint); } .todo.done h3 { color: var(--dim); font-weight: 500; }
+.stats { display: flex; flex-wrap: wrap; gap: 12px 44px; margin-bottom: 26px; } .stats div { display: flex; flex-direction: column; } .stats b { font-size: 34px; font-weight: 400; letter-spacing: -0.03em; line-height: 1.15; } .stats span { font-size: 13px; color: var(--dim); }
+pre { white-space: pre-wrap; word-break: break-all; background: rgba(0, 0, 0, 0.35); padding: 14px; border-radius: 14px; font-size: 12.5px; text-align: left; margin: 0; user-select: all; }
+.backline { display: none; }
+@media (max-width: 860px) { .shell { display: block; } .side { display: none; } .admin { padding: calc(16px + var(--safe-t)) 18px 60px; } .backline { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; color: var(--accent); font-weight: 500; } }
+@media (min-width: 861px) { .menu-card { display: none; } }

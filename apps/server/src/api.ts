@@ -1,0 +1,324 @@
+import { promises as fs } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import QRCode from 'qrcode';
+import type { AuditEntry, DeviceCommand, DiscoveredDevice, HomeInfo, HomeSettings, NidoUser, Role, StorageSource } from '@nido/shared';
+import { PROTOCOL_VERSION } from '@nido/shared';
+import type { Automations } from './automations.ts';
+import type { Backups } from './backup.ts';
+import { type Config, VERSION } from './config.ts';
+import type { Connect } from './connect.ts';
+import { type Ctx, type Router, cookieName, isRemote } from './http.ts';
+import type { Hub } from './hub.ts';
+import type { Link } from './link.ts';
+import { lanAddresses } from './mdns.ts';
+import type { Media } from './media.ts';
+import type { Photos } from './photos.ts';
+import { type Storage, sendFile } from './storage.ts';
+import { HttpError, bad, forbidden, notFound, num, obj, oneOf, optStr, str, strList } from './util.ts';
+
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; media: Media; connect: Connect; backups: Backups; link: Link; restart: () => void }
+const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
+const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
+const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
+
+export function routes(r: Router, s: Services) {
+  const { cfg, hub, auto, storage, photos, media, connect, backups, link } = s, { auth, plugins } = hub;
+
+  const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
+    const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
+    const { token } = auth.openSession(user.id, name, kind || (app ? 'app' : 'browser'));
+    if (!app) c.res.setHeader('Set-Cookie', `${cookieName(c.secure)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${c.secure ? '; Secure' : ''}`);
+    return { user, token: app ? token : undefined };
+  };
+
+  // ---- Einrichten und Anmelden ----
+  r.add('open', 'GET /api/info', (): HomeInfo => ({ homeName: auth.setupDone ? hub.settings().homeName : 'Nido', version: VERSION, protocol: PROTOCOL_VERSION, setupDone: auth.setupDone, httpsPort: cfg.httpsPort, modules: hub.reach().modules, services: hub.reach().services, demo: cfg.demo }));
+  let settingUp = false;
+  r.add('open', 'POST /api/setup', async (c) => {
+    if (auth.setupDone || settingUp) throw forbidden('Nido ist schon eingerichtet');
+    if (isRemote(c.req) || !HOST.test(c.req.headers.host || '')) throw forbidden('Die Einrichtung geht nur im eigenen Heimnetz');
+    settingUp = true;
+    try {
+      const b = await c.json();
+      const name = str(b.name, 'Name', 40), password = str(b.password, 'Passwort', 200, 8), pin = optStr(b.pin, 'PIN', 10), homeName = str(b.homeName, 'Name des Zuhauses', 60);
+      const city = optStr(b.city, 'Ort', 80), lat = b.lat === undefined ? undefined : num(b.lat, 'Breite', -90, 90), lon = b.lon === undefined ? undefined : num(b.lon, 'Länge', -180, 180);
+      const user = await auth.createUser({ name, password, role: 'admin', pin });
+      hub.setSettings({ homeName, ...(city ? { city } : {}), ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}) });
+      if (cfg.home) for (const id of ['wiz', 'hue', 'govee', 'shelly', 'nas', ...(cfg.demo ? ['demo'] : [])]) if (plugins.has(id)) await plugins.enable(id, true);
+      const out = start(c, user, b);
+      hub.audit(user.name, 'Einrichtung', `„${homeName}“ eingerichtet`);
+      return out;
+    } finally { settingUp = false; }
+  });
+  r.add('open', 'POST /api/login', async (c) => {
+    const b = await c.json(), name = str(b.name, 'Name', 40);
+    let user: NidoUser;
+    try { user = await auth.login(name, str(b.password, 'Passwort', 200), c.ip); }
+    catch (e) { hub.audit(name, 'Anmeldung', `Fehlgeschlagen von ${c.ip}`); throw e; }
+    const out = start(c, user, b);
+    hub.audit({ user, sessionId: '', remote: c.who.remote, ip: c.ip }, 'Anmeldung', optStr(b.deviceName, 'Gerätename', 60) || 'Gerät');
+    return out;
+  });
+  r.add('open', 'POST /api/pair/claim', async (c) => {
+    const b = await c.json(), p = auth.claim(str(b.code, 'Code', 40), c.ip), out = start(c, p.user, b, p.wall ? 'wall' : undefined);
+    hub.audit({ user: p.user, sessionId: '', remote: c.who.remote, ip: c.ip }, 'Gerät gekoppelt', optStr(b.deviceName, 'Gerätename', 60) || 'Gerät');
+    return out;
+  });
+  r.add('any', 'POST /api/logout', (c) => { c.res.setHeader('Set-Cookie', `${cookieName(c.secure)}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`); auth.closeSession(c.who.sessionId); });
+  r.add('any', 'POST /api/media-key', (c) => auth.mediaKey(c.who.sessionId));
+
+  // ---- Eigenes Profil ----
+  r.add('any', 'PATCH /api/me', async (c) => {
+    const b = await c.json(), u = c.who.user;
+    if (u.role === 'wall' || u.role === 'guest') throw forbidden();
+    if (b.home !== undefined) await hub.setHome(u.id, bool(b.home, 'Anwesenheit'));
+    if (b.password !== undefined || b.pin !== undefined) {
+      await auth.checkPassword(u.id, str(b.oldPassword, 'Aktuelles Passwort', 200));
+      const password = b.password === undefined ? undefined : str(b.password, 'Passwort', 200, 8);
+      await auth.updateUser(u.id, { password, pin: b.pin === undefined ? undefined : b.pin === null ? null : str(b.pin, 'PIN', 10) });
+      // Neues Passwort: alle anderen Geräte müssen sich neu anmelden
+      if (password) auth.closeOthers(u.id, c.who.sessionId);
+      hub.audit(c.who, 'Profil', password ? 'Passwort geändert' : 'PIN geändert');
+      hub.emit({ type: 'changed', what: 'users' });
+    }
+  });
+  r.add('any', 'POST /api/wall/unlock', async (c) => {
+    const b = await c.json(), u = await auth.checkAnyPin(['admin'], optStr(b.pin, 'PIN', 10), c.who.sessionId);
+    hub.audit(u.name, 'Wand-Modus', `„${c.who.user.name}“ entsperrt`);
+  });
+  r.add('member', 'GET /api/sessions', (c) => auth.sessions(c.who.sessionId, c.who.user.role === 'admin' && c.q('all') ? undefined : c.who.user.id));
+  r.add('member', 'DELETE /api/sessions/:id', (c) => {
+    const owner = auth.sessionOwner(c.params[0]);
+    if (!owner || (owner !== c.who.user.id && c.who.user.role !== 'admin')) throw notFound('Gerät nicht gefunden');
+    auth.closeSession(c.params[0]);
+    hub.audit(c.who, 'Gerät abgemeldet', auth.user(owner)?.name || '');
+  });
+  /** QR-Code: ohne Angabe für ein eigenes Gerät, mit userId (nur Admin) für jemand anderen, mit wall für ein Wand-Tablet */
+  r.add('member', 'POST /api/pair', async (c) => {
+    const b = await c.json(), admin = c.who.user.role === 'admin';
+    let userId = c.who.user.id, wall = false;
+    if (b.wall !== undefined) {
+      if (!admin) throw forbidden();
+      if (!cfg.home) throw bad('Wand-Tablets verbindest du mit Nido Home');
+      const w = obj(b.wall);
+      const u = await auth.createUser({ name: str(w.name, 'Name', 40), role: 'wall', roomIds: strList(w.roomIds, 'Räume') });
+      userId = u.id; wall = true;
+      hub.emit({ type: 'changed', what: 'users' });
+    } else if (b.userId !== undefined && b.userId !== userId) {
+      if (!admin) throw forbidden();
+      userId = str(b.userId, 'Benutzer');
+      const u = auth.user(userId);
+      if (!u) throw notFound('Benutzer nicht gefunden');
+      wall = u.role === 'wall';
+    }
+    const p = auth.startPairing(userId, wall), host = c.req.headers.host || '';
+    // Am Server selbst geöffnet hilft „localhost“ keinem Handy weiter
+    const base = `${c.secure ? 'https' : 'http'}://${/^(localhost|127\.)/.test(host) ? `${lanAddresses()[0] || `${cfg.host}.local`}:${host.split(':')[1] || cfg.port}` : host}`;
+    const url = `${base}${wall ? '/' : cfg.home ? '/control/' : '/photos/'}#pair=${p.code}`;
+    return { ...p, url, qr: await QRCode.toString(url, { type: 'svg', margin: 1 }) };
+  });
+
+  // ---- Benutzer ----
+  r.add('admin', 'POST /api/users', async (c) => {
+    const b = await c.json(), role = oneOf(b.role, ROLES, 'Rolle');
+    const u = await auth.createUser({ name: str(b.name, 'Name', 40), role, password: role === 'wall' ? undefined : str(b.password, 'Passwort', 200, 8), pin: optStr(b.pin, 'PIN', 10), roomIds: b.roomIds === undefined ? [] : strList(b.roomIds, 'Räume'), expiresAt: b.expiresAt ? num(b.expiresAt, 'Ablauf', Date.now(), Date.now() + 5 * 31536e6) : undefined });
+    hub.audit(c.who, 'Benutzer', `„${u.name}“ angelegt (${role})`); hub.emit({ type: 'changed', what: 'users' });
+    return u;
+  });
+  r.add('admin', 'PATCH /api/users/:id', async (c) => {
+    const b = await c.json(), id = c.params[0];
+    const u = await auth.updateUser(id, { name: optStr(b.name, 'Name', 40), role: b.role === undefined ? undefined : oneOf(b.role, ROLES, 'Rolle'), password: b.password ? str(b.password, 'Passwort', 200, 8) : undefined, pin: b.pin === undefined ? undefined : b.pin === null ? null : str(b.pin, 'PIN', 10), roomIds: b.roomIds === undefined ? undefined : strList(b.roomIds, 'Räume'), expiresAt: b.expiresAt === undefined ? undefined : b.expiresAt === null ? null : num(b.expiresAt, 'Ablauf', 0, 1e14) });
+    if (b.password) auth.closeOthers(id, c.who.sessionId);
+    hub.audit(c.who, 'Benutzer', `„${u.name}“ geändert`); hub.emit({ type: 'changed', what: 'users' });
+    return u;
+  });
+  r.add('admin', 'DELETE /api/users/:id', async (c) => {
+    const id = c.params[0], u = auth.user(id);
+    if (id === c.who.user.id) throw bad('Dich selbst kannst du nicht löschen');
+    auth.deleteUser(id); await connect.removeUser(id);
+    hub.audit(c.who, 'Benutzer', `„${u?.name}“ gelöscht`); hub.emit({ type: 'changed', what: 'users' });
+  });
+
+  // ---- Geräte, Räume, Szenen, Automationen ----
+  r.add('any', 'GET /api/snapshot', (c) => hub.snapshot(c.who.user));
+  r.add('admin', 'POST /api/discover', async () => {
+    const have = new Set(hub.allDevices().map((d) => d.id));
+    return (await plugins.discover()).map((d) => ({ ...d, added: have.has(`${d.integration}:${d.key}`) }));
+  });
+  r.add('admin', 'POST /api/devices', async (c) => {
+    const b = await c.json(), d = hub.addDevice(str(b.integration, 'Integration', 40), obj(b.device) as unknown as DiscoveredDevice, optStr(b.roomId, 'Raum') || '', optStr(b.name, 'Name', 80));
+    hub.audit(c.who, 'Gerät', `„${d.name}“ hinzugefügt`);
+    return d;
+  });
+  r.add('member', 'PATCH /api/devices/:id', async (c) => {
+    const b = await c.json();
+    if (b.address !== undefined && c.who.user.role !== 'admin') throw forbidden();
+    hub.updateDevice(c.params[0], { name: b.name as string, roomId: b.roomId as string, favorite: b.favorite as boolean, address: b.address === undefined ? undefined : obj(b.address) });
+  });
+  r.add('admin', 'DELETE /api/devices/:id', (c) => { const d = hub.device(c.params[0]); hub.removeDevice(d.id); hub.audit(c.who, 'Gerät', `„${d.name}“ entfernt`); });
+  r.add('any', 'POST /api/devices/:id/command', async (c) => { const b = await c.json(); await hub.command(c.who, c.params[0], (b.command || {}) as DeviceCommand, optStr(b.pin, 'PIN', 10)); });
+  r.add('admin', 'POST /api/rooms', async (c) => hub.saveRoom(await c.json()));
+  r.add('admin', 'PATCH /api/rooms/:id', async (c) => hub.saveRoom(await c.json(), c.params[0]));
+  r.add('admin', 'DELETE /api/rooms/:id', (c) => hub.deleteRoom(c.params[0]));
+  r.add('member', 'POST /api/scenes', async (c) => hub.saveScene(await c.json()));
+  r.add('member', 'PATCH /api/scenes/:id', async (c) => hub.saveScene(await c.json(), c.params[0]));
+  r.add('member', 'DELETE /api/scenes/:id', (c) => hub.deleteScene(c.params[0]));
+  r.add('any', 'POST /api/scenes/:id/run', (c) => hub.runScene(c.params[0], c.who));
+  r.add('member', 'POST /api/automations', async (c) => { const a = auto.save(await c.json()); hub.audit(c.who, 'Automation', `„${a.name}“ angelegt`); return a; });
+  r.add('member', 'PATCH /api/automations/:id', async (c) => { const a = auto.save(await c.json(), c.params[0]); hub.audit(c.who, 'Automation', `„${a.name}“ geändert`); return a; });
+  r.add('member', 'DELETE /api/automations/:id', (c) => { auto.remove(c.params[0]); hub.audit(c.who, 'Automation', 'gelöscht'); });
+  r.add('member', 'POST /api/automations/:id/run', async (c) => {
+    const a = hub.automations().find((x) => x.id === c.params[0]);
+    if (!a) throw notFound('Automation nicht gefunden');
+    void auto.run(a);
+  });
+
+  // ---- Plugins ----
+  const pkgMax = 30e6;
+  r.add('admin', 'GET /api/plugins', () => plugins.list());
+  r.add('admin', 'PATCH /api/plugins/:id', async (c) => {
+    const b = await c.json();
+    if (b.values !== undefined) await plugins.configure(c.params[0], obj(b.values));
+    if (b.enabled !== undefined) { await plugins.enable(c.params[0], bool(b.enabled, 'Status')); hub.audit(c.who, 'Plugin', `${c.params[0]} ${b.enabled ? 'eingeschaltet' : 'ausgeschaltet'}`); }
+    return plugins.list().find((p) => p.id === c.params[0]);
+  });
+  r.add('admin', 'POST /api/plugins/:id/action/:name', async (c) => ({ result: await plugins.action(c.params[0], c.params[1], await c.json()) ?? null }));
+  r.add('admin', 'POST /api/plugins/inspect', async (c) => { const p = plugins.inspect(await c.json(pkgMax)); return { manifest: p.manifest, files: Object.keys(p.files) }; });
+  r.add('admin', 'POST /api/plugins/install', async (c) => { const m = await plugins.install(await c.json(pkgMax)); hub.audit(c.who, 'Plugin', `${m.name} ${m.version} installiert`); return m; });
+  r.add('admin', 'DELETE /api/plugins/:id', async (c) => { await plugins.uninstall(c.params[0]); hub.audit(c.who, 'Plugin', `${c.params[0]} entfernt`); });
+  const storeUrl = () => { const x = hub.settings(); if (!x.storeEnabled) throw bad('Der Plugin-Store ist ausgeschaltet'); return x.storeUrl; };
+  r.add('admin', 'GET /api/store', () => plugins.store(storeUrl()));
+  r.add('admin', 'POST /api/store/:id/install', async (c) => { const m = await plugins.installFromStore(storeUrl(), c.params[0]); hub.audit(c.who, 'Plugin', `${m.name} ${m.version} aus dem Store installiert`); return m; });
+
+  // ---- Einstellungen, Protokoll, Sicherungen ----
+  r.add('admin', 'PATCH /api/settings', async (c) => {
+    const b = await c.json(), p: Partial<HomeSettings> = {};
+    if (b.homeName !== undefined) p.homeName = str(b.homeName, 'Name des Zuhauses', 60);
+    if (b.city !== undefined) p.city = str(b.city, 'Ort', 80);
+    if (b.lat !== undefined) p.lat = num(b.lat, 'Breite', -90, 90);
+    if (b.lon !== undefined) p.lon = num(b.lon, 'Länge', -180, 180);
+    if (b.remoteLocks !== undefined) p.remoteLocks = bool(b.remoteLocks, 'Türen von unterwegs');
+    if (b.storeEnabled !== undefined) p.storeEnabled = bool(b.storeEnabled, 'Store');
+    if (b.storeUrl !== undefined) { p.storeUrl = str(b.storeUrl, 'Store-Adresse', 300); if (!/^https?:\/\//.test(p.storeUrl)) throw bad('Die Store-Adresse muss mit https:// anfangen'); }
+    if (b.backupPath !== undefined) p.backupPath = optStr(b.backupPath, 'Sicherungsordner', 500) || '';
+    hub.setSettings(p);
+    hub.audit(c.who, 'Einstellungen', Object.keys(p).join(', '));
+  });
+  r.add('admin', 'GET /api/audit', (c) => hub.db.all<{ id: number; at: number; user: string; action: string; detail: string; remote: number }>('SELECT * FROM audit WHERE id < ? ORDER BY id DESC LIMIT 100', Number(c.q('before')) || 1e15)
+    .map((x): AuditEntry => ({ id: x.id, at: x.at, userName: x.user, action: x.action, detail: x.detail, remote: x.remote === 1 })));
+  r.add('member', 'DELETE /api/notifications', () => { hub.db.run('DELETE FROM notifications'); hub.emit({ type: 'changed', what: 'settings' }); });
+  r.add('admin', 'GET /api/backups', () => backups.list());
+  r.add('admin', 'POST /api/backups', (c) => { hub.flush(); const name = backups.create(true, hub.settings().backupPath); hub.audit(c.who, 'Sicherung', name); return { name }; });
+  r.add('admin', 'GET /api/backups/:name', (c) => sendFile(c.req, c.res, backups.file(c.params[0]), { download: true }));
+  r.add('admin', 'POST /api/backups/:name/restore', async (c) => {
+    const b = await c.json();
+    await auth.checkPassword(c.who.user.id, str(b.password, 'Passwort', 200));
+    backups.restore(c.params[0]); hub.audit(c.who, 'Sicherung', `${c.params[0]} wird eingespielt`);
+    setTimeout(s.restart, 300);
+  });
+
+  // ---- Speicher ----
+  const readSource = (b: Record<string, unknown>, admin: string[]): Partial<StorageSource> => ({
+    name: optStr(b.name, 'Name', 60), path: b.path === undefined ? undefined : resolve(str(b.path, 'Ordner', 500)), writable: b.writable === undefined ? undefined : bool(b.writable, 'Schreibrecht'),
+    uses: b.uses === undefined ? undefined : strList(b.uses, 'Verwendung').map((x) => oneOf(x, ['photos', 'files', 'media'] as const, 'Verwendung')),
+    access: b.access === undefined ? undefined : strList(b.access, 'Zugriff').filter((x) => x === '*' || admin.includes(x)), primary: b.primary === undefined ? undefined : bool(b.primary, 'Hauptspeicher')
+  });
+  const afterStorage = (c: Ctx, what: string) => { hub.audit(c.who, 'Speicher', what); hub.emit({ type: 'changed', what: 'storage' }); void photos.scan(); void media.scan(); };
+  r.add('admin', 'GET /api/storage', () => storage.withStatus());
+  r.add('admin', 'POST /api/storage', async (c) => { const x = await storage.save(readSource(await c.json(), auth.users().map((u) => u.id))); afterStorage(c, `„${x.name}“ hinzugefügt`); return x; });
+  r.add('admin', 'PATCH /api/storage/:id', async (c) => { const x = await storage.save(readSource(await c.json(), auth.users().map((u) => u.id)), c.params[0]); afterStorage(c, `„${x.name}“ geändert`); return x; });
+  r.add('admin', 'DELETE /api/storage/:id', (c) => { storage.remove(c.params[0]); afterStorage(c, 'Quelle entfernt (Dateien bleiben)'); });
+  /** Ordnerauswahl im Einrichtungs-Assistenten: nur Ordnernamen, nur für Admins */
+  r.add('admin', 'GET /api/storage/browse', async (c) => {
+    const win = process.platform === 'win32', p = c.q('path');
+    if (!p && win) {
+      const drives = await Promise.all([...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(async (d) => ((await fs.stat(`${d}:\\`).catch(() => null)) ? `${d}:\\` : null)));
+      return { path: '', parent: null, dirs: drives.filter((d) => d !== null).map((d) => ({ name: d, path: d })) };
+    }
+    const dir = resolve(p || '/'), up = dirname(dir);
+    const items = await fs.readdir(dir, { withFileTypes: true }).catch(() => { throw bad('Diesen Ordner kann Nido nicht öffnen'); });
+    return { path: dir, parent: up === dir ? (win ? '' : null) : up, dirs: items.filter((i) => i.isDirectory() && !i.name.startsWith('.') && !i.name.startsWith('$')).map((i) => ({ name: i.name, path: resolve(dir, i.name) })).sort((a, b) => a.name.localeCompare(b.name)) };
+  });
+
+  // ---- Nido Files ----
+  r.add('member', 'GET /api/files', (c) => {
+    const p = c.q('path');
+    if (!p) return storage.roots(c.who.user).map((x) => ({ name: x.name, path: x.id, dir: true, size: 0, mtime: 0, writable: x.writable }));
+    return storage.list(c.who.user, p);
+  });
+  r.add('member', 'GET /api/files/search', (c) => storage.search(c.who.user, str(c.q('q'), 'Suche', 100, 2)));
+  r.add('member', 'GET /api/files/content', async (c) => { const f = storage.resolve(c.who.user, c.q('path')); await sendFile(c.req, c.res, f.full, { download: c.q('dl') === '1' }); }, true);
+  r.add('member', 'PUT /api/files/content', (c) => storage.put(c.who.user, c.q('path'), c.q('name'), c.req));
+  r.add('member', 'POST /api/files/mkdir', async (c) => { const b = await c.json(); await storage.mkdir(c.who.user, str(b.path, 'Ordner', 2000), str(b.name, 'Name')); });
+  r.add('member', 'POST /api/files/move', async (c) => { const b = await c.json(); await storage.move(c.who.user, str(b.from, 'Quelle', 2000), str(b.to, 'Ziel', 2000), str(b.name, 'Name')); });
+  r.add('member', 'DELETE /api/files', (c) => storage.trash(c.who.user, str(c.q('path'), 'Datei', 2000)));
+  r.add('member', 'GET /api/files/trash', (c) => storage.trashList(c.who.user));
+  r.add('member', 'POST /api/files/trash/:id/restore', (c) => storage.restore(c.who.user, c.params[0]));
+  r.add('member', 'DELETE /api/files/trash/:id', (c) => storage.purge(c.who.user, c.params[0]));
+  r.add('member', 'GET /api/shares', (c) => storage.shares(c.who.user));
+  r.add('member', 'POST /api/shares', async (c) => {
+    const b = await c.json(), x = await storage.share(c.who.user, str(b.path, 'Datei', 2000), num(b.hours, 'Dauer', 1, 24 * 90));
+    hub.audit(c.who, 'Link geteilt', str(b.path, 'Datei', 2000));
+    return x;
+  });
+  r.add('member', 'DELETE /api/shares/:id', (c) => storage.unshare(c.who.user, c.params[0]));
+  r.add('open', 'GET /s/:token', async (c) => { const f = storage.openShare(c.params[0]); await sendFile(c.req, c.res, f.full, { name: f.name, download: c.q('dl') === '1' }); });
+
+  // ---- Nido Photos ----
+  const ids = (b: Record<string, unknown>) => strList(b.ids, 'Auswahl');
+  r.add('member', 'GET /api/photos', (c) => photos.list(c.who.user, { before: Number(c.q('before')) || undefined, limit: Number(c.q('limit')) || undefined, q: c.q('q').slice(0, 100), favorites: c.q('favorites') === '1', album: c.q('album') || undefined, trash: c.q('trash') === '1', kind: c.q('kind') }));
+  r.add('member', 'GET /api/photos/places', (c) => photos.places(c.who.user));
+  r.add('any', 'GET /api/photos/slideshow', (c) => photos.slideshow(c.who.user));
+  r.add('member', 'GET /api/photos/progress', () => photos.progress);
+  r.add('member', 'POST /api/photos/scan', () => { void photos.scan(); });
+  r.add('member', 'POST /api/photos/have', async (c) => ({ have: photos.have(c.who.user, strList((await c.json()).hashes, 'Prüfsummen')) }));
+  r.add('member', 'PUT /api/photos', (c) => photos.upload(c.who.user, c.q('name'), Number(c.q('takenAt')) || undefined, c.req));
+  r.add('member', 'POST /api/photos/favorite', async (c) => { const b = await c.json(); photos.favorite(c.who.user, ids(b), bool(b.on, 'Favorit')); });
+  r.add('member', 'POST /api/photos/trash', async (c) => { const b = await c.json(); photos.trash(c.who.user, ids(b), bool(b.on, 'Papierkorb')); });
+  r.add('member', 'POST /api/photos/purge', async (c) => photos.purge(c.who.user, ids(await c.json())));
+  r.add('any', 'GET /api/photos/:id/:size', async (c) => {
+    const [id, size] = c.params, u = c.who.user;
+    if (size === 'original') { const f = photos.file(u, id); await sendFile(c.req, c.res, f.full, { name: f.name, download: c.q('dl') === '1', cache: 'private, max-age=3600' }); return; }
+    if (size !== 'thumb' && size !== 'preview') throw notFound();
+    await sendFile(c.req, c.res, photos.thumb(u, id, size === 'preview'), { cache: 'private, max-age=86400' });
+  }, true);
+  r.add('member', 'GET /api/albums', (c) => photos.albums(c.who.user));
+  r.add('member', 'POST /api/albums', async (c) => photos.createAlbum(c.who.user, str((await c.json()).name, 'Name', 80)));
+  r.add('member', 'PATCH /api/albums/:id', async (c) => {
+    const b = await c.json(), l = (k: string) => (b[k] === undefined ? undefined : strList(b[k], k));
+    photos.updateAlbum(c.who.user, c.params[0], { name: optStr(b.name, 'Name', 80), sharedWith: l('sharedWith'), add: l('add'), remove: l('remove') });
+  });
+  r.add('member', 'DELETE /api/albums/:id', (c) => photos.deleteAlbum(c.who.user, c.params[0]));
+
+  // ---- Nido Media ----
+  r.add('member', 'GET /api/media', (c) => media.list(c.who.user));
+  r.add('member', 'POST /api/media/scan', () => media.scan());
+  r.add('member', 'GET /api/media/:id/stream', (c) => sendFile(c.req, c.res, media.file(c.who.user, c.params[0])), true);
+  r.add('member', 'POST /api/media/:id/progress', async (c) => media.setProgress(c.who.user, c.params[0], num((await c.json()).sec, 'Position', 0, 1e6)));
+
+  // ---- Nido Home und Nido Speicher verknüpfen ----
+  const fromHome = (c: Ctx) => { if (!link.trusted(c.req)) throw new HttpError(401, 'Keine Verknüpfung'); };
+  r.add('admin', 'POST /api/link/code', () => ({ ...link.startCode(), addresses: lanAddresses().map((a) => `${a}:${cfg.port}`) }));
+  r.add('admin', 'POST /api/link', async (c) => { const b = await c.json(); await link.join(str(b.address, 'Adresse', 200), str(b.code, 'Code', 40)); hub.audit(c.who, 'Verknüpfung', `Mit „${link.state()?.name}“ verbunden`); });
+  r.add('admin', 'DELETE /api/link', async (c) => { await link.leave(); hub.audit(c.who, 'Verknüpfung', 'getrennt'); });
+  r.add('open', 'POST /api/link/claim', async (c) => { const b = await c.json(); return link.claim(str(b.code, 'Code', 40), str(b.name, 'Name', 60), c.ip); });
+  r.add('open', 'POST /api/link/users', async (c) => { fromHome(c); link.receiveUsers((await c.json()).users); });
+  r.add('open', 'POST /api/link/drop', (c) => { fromHome(c); link.drop(); });
+
+  // ---- Nido Connect ----
+  r.add('admin', 'GET /api/connect', () => connect.status());
+  r.add('admin', 'PATCH /api/connect', async (c) => {
+    const b = await c.json(); await connect.configure(bool(b.enabled, 'Status'), optStr(b.host, 'Adresse', 200) || '', b.port === undefined ? cfg.wgPort : num(b.port, 'Port', 1024, 65535));
+    hub.audit(c.who, 'Nido Connect', b.enabled ? 'eingeschaltet' : 'ausgeschaltet');
+  });
+  r.add('admin', 'POST /api/connect/peers', async (c) => {
+    const b = await c.json(), name = str(b.name, 'Gerätename', 60), userId = optStr(b.userId, 'Benutzer') || c.who.user.id;
+    if (!auth.user(userId)) throw notFound('Benutzer nicht gefunden');
+    const x = await connect.addPeer(name, userId);
+    hub.audit(c.who, 'Nido Connect', `„${name}“ gekoppelt`);
+    return x;
+  });
+  r.add('admin', 'DELETE /api/connect/peers/:id', async (c) => { await connect.removePeer(c.params[0]); hub.audit(c.who, 'Nido Connect', 'Gerät entfernt'); });
+  r.add('admin', 'GET /api/connect/check', () => connect.check());
+  r.add('admin', 'POST /api/connect/open-port', async (c) => { if (c.who.remote) throw new HttpError(403, 'Das geht nur von zu Hause'); await connect.openPort(); hub.audit(c.who, 'Nido Connect', 'Port im Router freigegeben'); });
+}

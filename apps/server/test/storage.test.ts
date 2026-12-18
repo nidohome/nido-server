@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import sharp from 'sharp';
+import { wgKeys } from '../src/connect.ts';
+import { parse } from '../src/media.ts';
+import { dateFromName } from '../src/photos.ts';
+import { App, server, setup, until } from './helpers.ts';
+
+let s: Awaited<ReturnType<typeof server>>, admin: App, ben: App, benId = '', nas = '', src = '';
+const jpg = (color: string, date?: string, gps = false) => sharp({ create: { width: 800, height: 600, channels: 3, background: color } }).jpeg().withExif({ IFD0: { Model: 'Testkamera' }, ...(date ? { IFD2: { DateTimeOriginal: date } } : {}), ...(gps ? { IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '52/1 30/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '13/1 24/1 0/1' } } : {}) }).toBuffer();
+const E = encodeURIComponent;
+before(async () => {
+  nas = mkdtempSync(join(tmpdir(), 'nas-')); mkdirSync(join(nas, 'Urlaub')); mkdirSync(join(nas, 'Serien/Dark/Staffel 1'), { recursive: true });
+  writeFileSync(join(nas, 'Urlaub/strand.jpg'), await jpg('#3388cc', '2024:07:14 12:30:00', true)); writeFileSync(join(nas, 'Serien/Dark/Staffel 1/Dark.S01E02.Lügen.1080p.mkv'), Buffer.alloc(5000, 7)); writeFileSync(join(nas, 'notiz.txt'), 'Hallo NAS');
+  s = await server(); admin = await setup(s.base);
+  benId = (await admin.ok('POST', '/api/users', { name: 'Ben', role: 'member', password: 'ben-passwort' })).id; ben = await new App(s.base).login('Ben', 'ben-passwort');
+  src = (await admin.ok('POST', '/api/storage', { name: 'NAS', path: nas, writable: false, uses: ['photos', 'files', 'media'], access: ['*'], primary: false })).id;
+});
+after(async () => { await s.clean(); rmSync(nas, { recursive: true, force: true }); });
+
+test('Dateien: hochladen, spulen, Papierkorb, zurückholen', async () => {
+  const body = new TextEncoder().encode('0123456789'); await ben.ok('POST', '/api/files/mkdir', { path: 'me', name: 'Steuer' });
+  await ben.ok('PUT', `/api/files/content?path=${E('me/Steuer')}&name=a.txt`, body); await ben.ok('PUT', `/api/files/content?path=${E('me/Steuer')}&name=a.txt`, body);
+  assert.deepEqual((await ben.ok('GET', `/api/files?path=${E('me/Steuer')}`)).map((f: any) => f.name).sort(), ['a (2).txt', 'a.txt']);
+  const r = await ben.req('GET', `/api/files/content?path=${E('me/Steuer/a.txt')}`, undefined, { Range: 'bytes=2-4' }); assert.equal(r.status, 206); assert.equal(String(r.data), '234');
+  await ben.ok('DELETE', `/api/files?path=${E('me/Steuer/a.txt')}`); const t = await ben.ok('GET', '/api/files/trash'); assert.equal(t.length, 1); assert.equal((await admin.ok('GET', '/api/files/trash')).length, 0);
+  await ben.ok('POST', `/api/files/trash/${t[0].id}/restore`, {}); assert.equal((await ben.ok('GET', `/api/files?path=${E('me/Steuer')}`)).length, 2);
+  assert.ok(existsSync(join(s.dir, 'speicher/Nido/Ben/Dateien/Steuer/a.txt')));
+  assert.equal((await admin.ok('GET', '/api/files?path=me')).length, 0);
+});
+test('Altes NAS bleibt nur lesbar', async () => {
+  assert.equal((await ben.req('GET', `/api/files/content?path=${E(`${src}/notiz.txt`)}`)).data, 'Hallo NAS');
+  assert.equal((await ben.req('PUT', `/api/files/content?path=${src}&name=x.txt`, new Uint8Array([1]))).status, 403);
+  assert.equal((await ben.req('DELETE', `/api/files?path=${E(`${src}/notiz.txt`)}`)).status, 403);
+  assert.equal((await ben.req('POST', '/api/files/move', { from: `${src}/notiz.txt`, to: 'me', name: 'n.txt' })).status, 403);
+});
+test('Kein Weg aus dem Ordner heraus', async () => {
+  for (const p of ['me/../../..', 'me/..', `${src}/../`, 'me/C:/Windows', 'me/..\\..\\..', `${src}/.nido-trash`, 'intern', `me/a\u0000b`, 'me/x:y', 'me/Steuer. ']) assert.notEqual((await ben.req('GET', `/api/files?path=${E(p)}`)).status, 200, p);
+  for (const n of ['../x', 'a/b', 'CON', 'a:b', 'x.', '..\\y']) assert.equal((await ben.req('PUT', `/api/files/content?path=me&name=${E(n)}`, new Uint8Array([1]))).status, 400, n);
+  symlinkSync(s.dir, join(nas, 'link'), 'junction'); assert.equal((await ben.req('GET', `/api/files?path=${E(`${src}/link`)}`)).status, 403);
+  assert.equal((await admin.req('POST', '/api/storage', { name: 'x', path: s.dir, uses: ['files'], access: ['*'] })).status, 400);
+});
+test('Teilen per Link, zurücknehmen', async () => {
+  const x = await ben.ok('POST', '/api/shares', { path: 'me/Steuer/a.txt', hours: 24 }), any = new App(s.base); assert.equal(String((await any.req('GET', x.path)).data), '0123456789');
+  await ben.ok('DELETE', `/api/shares/${x.id}`); assert.equal((await any.req('GET', x.path)).status, 404);
+});
+test('Phase 3: Fotos landen sortiert auf dem Speicher, doppelte nicht', async () => {
+  const a = await jpg('#cc3344', '2026:12:17 10:00:00');
+  const up = await ben.ok('PUT', '/api/photos?name=IMG_1.jpg', new Uint8Array(a)); assert.equal(up.duplicate, false); assert.ok(existsSync(join(s.dir, 'speicher/Nido/Ben/2026/12/IMG_1.jpg')));
+  assert.deepEqual(readFileSync(join(s.dir, 'speicher/Nido/Ben/2026/12/IMG_1.jpg')), a, 'Original unverändert');
+  assert.equal((await ben.ok('PUT', '/api/photos?name=anders.jpg', new Uint8Array(a))).duplicate, true); assert.equal(readdirSync(join(s.dir, 'speicher/.nido-tmp')).length, 0);
+  await until(async () => (await ben.ok('GET', '/api/photos')).length === 2, 8000, 'NAS eingelesen');
+  const l = await ben.ok('GET', '/api/photos'); assert.equal(l[0].camera, 'Testkamera'); assert.equal(new Date(l[0].takenAt).getFullYear(), 2026); assert.ok(Math.abs(l[1].lat - 52.5) < 0.01);
+  const th = await ben.req('GET', `/api/photos/${up.id}/thumb`); assert.equal(th.headers.get('content-type'), 'image/webp');
+  assert.equal((await ben.ok('GET', '/api/photos?q=juli 2024')).length, 1);
+  // Privates bleibt privat, auch vor dem Admin
+  assert.equal((await admin.ok('GET', '/api/photos')).length, 1); assert.equal((await admin.req('GET', `/api/photos/${up.id}/original`)).status, 404);
+  const al = await ben.ok('POST', '/api/albums', { name: 'Familie' }), annaId = (await admin.ok('GET', '/api/snapshot')).me.id;
+  await ben.ok('PATCH', `/api/albums/${al.id}`, { add: [up.id], sharedWith: [annaId] }); assert.equal((await admin.req('GET', `/api/photos/${up.id}/preview`)).status, 200);
+  assert.equal((await admin.req('POST', '/api/photos/trash', { ids: [up.id], on: true })).status, 403);
+  assert.equal((await ben.req('POST', '/api/photos/trash', { ids: [l[1].id], on: true })).status, 403, 'NAS nur lesen');
+  await ben.ok('POST', '/api/photos/trash', { ids: [up.id], on: true }); assert.equal((await ben.ok('GET', '/api/photos')).length, 1); assert.equal((await ben.ok('GET', '/api/photos?trash=1')).length, 1);
+  await ben.ok('POST', '/api/photos/purge', { ids: [up.id] }); assert.ok(!existsSync(join(s.dir, 'speicher/Nido/Ben/2026/12/IMG_1.jpg')));
+});
+test('Media erkennt Serien und merkt sich die Stelle', async () => {
+  await ben.ok('POST', '/api/media/scan', {}); const m = (await ben.ok('GET', '/api/media')).find((x: any) => x.kind === 'episode'); assert.equal(m.group, 'Dark'); assert.equal(m.episode, 2); assert.equal(m.title, 'Lügen');
+  await ben.ok('POST', `/api/media/${m.id}/progress`, { sec: 42 }); assert.equal((await ben.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 42); assert.equal((await admin.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 0);
+  assert.deepEqual(parse(['Filme', 'Inception (2010).mkv']), { kind: 'movie', title: 'Inception', year: 2010 }); assert.equal(parse(['Musik', 'Queen', '01 - Bohemian.mp3']).group, 'Queen');
+  assert.equal(new Date(dateFromName('PXL_20241224_183012345.jpg')!).getHours(), 18); assert.equal(dateFromName('foto.jpg'), null);
+});
+test('Medien-Schlüssel liest nur Medien', async () => {
+  const { key } = await ben.ok('POST', '/api/media-key', {}), x = new App(s.base);
+  assert.equal((await x.req('GET', `/api/files/content?path=${E('me/Steuer/a.txt')}&mk=${key}`)).status, 200); assert.equal((await x.req('GET', `/api/files?path=me&mk=${key}`)).status, 401);
+});
+test('Nido Connect: Schlüssel und Konfiguration', async () => {
+  const k = wgKeys(); assert.equal(Buffer.from(k.priv, 'base64').length, 32); assert.equal(Buffer.from(k.pub, 'base64').length, 32);
+  assert.equal((await admin.req('POST', '/api/connect/peers', { name: 'Handy' })).status, 400); await admin.ok('PATCH', '/api/connect', { enabled: true, host: 'abc.myfritz.net' });
+  const p = await admin.ok('POST', '/api/connect/peers', { name: 'Handy', userId: benId }); assert.match(p.config, /Endpoint = abc\.myfritz\.net:51820/); assert.match(p.qr, /<svg/);
+  const conf = readFileSync(join(s.dir, 'wireguard/wg0.conf'), 'utf8'), priv = /PrivateKey = (.+)/.exec(p.config)![1]; assert.match(conf, /AllowedIPs = 10\.86\.0\.2\/32/); assert.ok(!conf.includes(priv));
+  await admin.ok('DELETE', `/api/users/${benId}`); assert.equal((await admin.ok('GET', '/api/connect')).peers.length, 0);
+});
+test('Sicherung anlegen und einspielen', async () => {
+  await admin.ok('POST', '/api/rooms', { name: 'Vorher' }); const { name } = await admin.ok('POST', '/api/backups', {}); await admin.ok('POST', '/api/rooms', { name: 'Nachher' });
+  s.backups.restore(name); await s.stop(); const n = await server(s.dir); Object.assign(s, n);
+  const a = await new App(s.base).login('Anna', 'sehr-geheim-1'); assert.deepEqual((await a.ok('GET', '/api/snapshot')).rooms.map((r: any) => r.name), ['Vorher']);
+});

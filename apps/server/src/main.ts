@@ -1,0 +1,98 @@
+import { createServer, type Server } from 'node:http';
+import { createServer as createTls } from 'node:https';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { routes } from './api.ts';
+import { Auth } from './auth.ts';
+import { Automations } from './automations.ts';
+import { Backups, applyRestore } from './backup.ts';
+import { type Config, VERSION, loadConfig, readArgs } from './config.ts';
+import { Connect } from './connect.ts';
+import { Db } from './db.ts';
+import { Router } from './http.ts';
+import { Hub } from './hub.ts';
+import { Link } from './link.ts';
+import { Live } from './live.ts';
+import { announce, lanAddresses } from './mdns.ts';
+import { Media } from './media.ts';
+import { Photos } from './photos.ts';
+import { Storage } from './storage.ts';
+import { errText } from './util.ts';
+
+async function certificate(cfg: Config) {
+  const dir = join(cfg.dataDir, 'tls'), k = join(dir, 'key.pem'), c = join(dir, 'cert.pem');
+  if (!existsSync(k) || !existsSync(c)) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const { generate } = (await import('selfsigned')).default;
+    const alt = [{ type: 2, value: `${cfg.host}.local` }, { type: 2, value: 'localhost' }, ...['127.0.0.1', ...lanAddresses()].map((ip) => ({ type: 7, ip }))];
+    const p = generate([{ name: 'commonName', value: `${cfg.host}.local` }], { days: 3650, keySize: 2048, algorithm: 'sha256', extensions: [{ name: 'basicConstraints', cA: false }, { name: 'subjectAltName', altNames: alt }] });
+    writeFileSync(k, p.private, { mode: 0o600 }); writeFileSync(c, p.cert);
+  }
+  return { key: readFileSync(k), cert: readFileSync(c) };
+}
+const listen = (s: Server, port: number) => new Promise<number>((ok, fail) => { s.once('error', fail); s.listen(port, () => { s.off('error', fail); ok((s.address() as AddressInfo).port); }); });
+
+export async function startNido(over: Partial<Config> = {}) {
+  const cfg = loadConfig(over);
+  applyRestore(cfg.dataDir);
+  const db = new Db(cfg.dataDir), auth = new Auth(db), hub = new Hub(cfg, db, auth), auto = new Automations(hub);
+  const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub);
+  hub.reach = () => ({ modules: [...(cfg.home ? ['home' as const] : []), ...(cfg.storage ? ['storage' as const] : [])], services: [...(cfg.home ? ['devices', 'connect'] : []), ...(cfg.storage || link.joined ? ['photos', 'files', 'media'] : [])], link: link.state() });
+  const app = (n: string) => join(cfg.root, 'apps', n, 'dist');
+  const router = new Router(auth, cfg, link, [...['photos', 'files', 'media', 'admin', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: app(n) })), ...(cfg.home ? [{ prefix: '/', dir: app('dashboard') }] : [])]);
+  const live = new Live(hub, link), servers: Server[] = [];
+
+  let closing: Promise<void> | null = null;
+  const stop = () => (closing ??= (async () => {
+    clearInterval(hourly); clearInterval(nasTimer); quiet?.(); auto.stop(); link.close(); live.close();
+    for (const s of servers) { s.close(); s.closeAllConnections(); }
+    await hub.plugins.stopAll(); await connect.stop(); hub.close(); db.close();
+  })());
+  // Docker und Nido OS starten den Dienst nach dem Beenden von selbst neu
+  const restart = () => { void stop().then(() => process.exit(0)); };
+  routes(router, { cfg, hub, auto, storage, photos, media, connect, backups, link, restart });
+
+  const http = createServer((q, s) => void router.handle(q, s));
+  // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten
+  http.requestTimeout = 0; http.headersTimeout = 20000;
+  live.attach(http); servers.push(http);
+  cfg.port = await listen(http, cfg.port);
+  if (cfg.httpsPort > 0) try {
+    const tls = createTls(await certificate(cfg), (q, s) => void router.handle(q, s)) as unknown as Server;
+    tls.requestTimeout = 0; live.attach(tls); servers.push(tls);
+    cfg.httpsPort = await listen(tls, cfg.httpsPort);
+  } catch (e) { console.warn('HTTPS nicht verfügbar:', errText(e)); }
+
+  const quiet = cfg.mdns ? announce(cfg.port, cfg.host, () => hub.settings().homeName) : null;
+  if (cfg.home) { hub.plugins.startAll(); void connect.start(); link.start(); } else auto.stop();
+  const chores = async () => {
+    try { if (auth.setupDone) { hub.flush(); backups.create(false, hub.settings().backupPath); } } catch (e) { hub.notify('warn', errText(e)); }
+    db.run('DELETE FROM audit WHERE at < ?', Date.now() - 180 * 86400000);
+    db.run('DELETE FROM shares WHERE expires < ?', Date.now());
+    db.run('DELETE FROM notifications WHERE at < ?', Date.now() - 30 * 86400000);
+    if (!cfg.storage) return;
+    await storage.purgeOld().catch(() => {}); await photos.purgeOld();
+    await photos.scan(); await media.scan();
+  };
+  /** NAS-Kachel: Platz kommt von der verbundenen Speicherquelle */
+  const nasSpace = async () => {
+    for (const d of hub.allDevices()) {
+      const src = d.type === 'nas' && storage.sources().find((x) => x.id === d.address?.sourceId), f = src && d.online ? await statfs(src.path).catch(() => null) : null;
+      if (f) hub.applyState(d.id, { storageTotal: f.blocks * f.bsize, storageUsed: (f.blocks - f.bfree) * f.bsize }, d.online, d.error);
+    }
+  };
+  const nasTimer = setInterval(() => void nasSpace(), 60000);
+  const hourly = setInterval(() => void chores(), 3600000);
+  void chores();
+  return { cfg, db, auth, hub, auto, storage, photos, media, connect, backups, link, stop };
+}
+
+if (import.meta.main) {
+  readArgs(process.argv.slice(2));
+  const n = await startNido(), name = n.cfg.home && n.cfg.storage ? 'Nido Server' : n.cfg.home ? 'Nido Home' : 'Nido Speicher';
+  console.log(`\n  ${name} ${VERSION} läuft\n\n  Hier am Gerät:  http://localhost:${n.cfg.port}\n  Im Heimnetz:    http://${n.cfg.host}.local:${n.cfg.port}${lanAddresses().map((a) => `\n                  http://${a}:${n.cfg.port}`).join('')}\n  Daten:          ${n.cfg.dataDir}\n`);
+  const bye = () => { void n.stop().then(() => process.exit(0)); };
+  process.on('SIGINT', bye); process.on('SIGTERM', bye);
+}

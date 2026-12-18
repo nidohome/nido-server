@@ -1,0 +1,273 @@
+import { existsSync, promises as fs } from 'node:fs';
+import type { IncomingMessage } from 'node:http';
+import { basename, extname, join } from 'node:path';
+import exifr from 'exifr';
+import sharp from 'sharp';
+import type { Album, NidoUser, Photo, StorageSource } from '@nido/shared';
+import type { Config } from './config.ts';
+import type { Db } from './db.ts';
+import type { Hub } from './hub.ts';
+import { type Storage, cleanName, freeName } from './storage.ts';
+import { bad, errText, forbidden, notFound, uid } from './util.ts';
+
+const IMG = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic', '.heif', '.dng']);
+const VID = new Set(['.mp4', '.m4v', '.mov', '.webm']);
+interface Row { id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number }
+interface AlbumRow { id: string; name: string; owner: string; shared: string; updated: number }
+
+sharp.cache({ memory: 48 }); sharp.concurrency(2);
+
+export class Photos {
+  private db: Db; private hub: Hub; private st: Storage; private thumbs: string;
+  private scanning: Promise<void> | null = null;
+  progress = { done: 0, total: 0 };
+  constructor(cfg: Config, hub: Hub, st: Storage) { this.db = hub.db; this.hub = hub; this.st = st; this.thumbs = join(cfg.dataDir, 'thumbs'); }
+
+  // ---- Einlesen ----
+  scan() { return (this.scanning ??= this.doScan().catch((e) => console.error('Foto-Suche:', errText(e))).finally(() => { this.scanning = null; })); }
+  private async doScan() {
+    const jobs: Array<{ s: StorageSource; rel: string; size: number; mtime: number; old?: Row }> = [];
+    for (const s of this.st.sources().filter((x) => x.uses.includes('photos'))) {
+      // Ist das NAS aus, bleibt alles wie es ist; die Fotos gelten nicht als gelöscht
+      if (!existsSync(s.path)) continue;
+      const known = new Map(this.db.all<Row>('SELECT * FROM photos WHERE source = ?', s.id).map((r) => [r.rel, r])), seen = new Set<string>();
+      let complete = true;
+      const walk = async (dir: string, rel: string, depth: number) => {
+        const items = await fs.readdir(dir, { withFileTypes: true }).catch(() => { complete = false; return []; });
+        for (const i of items) {
+          if (i.name.startsWith('.') || i.name.startsWith('@') || i.name.startsWith('#')) continue;
+          const r = rel ? `${rel}/${i.name}` : i.name;
+          if (i.isDirectory()) {
+            // Auf demselben NAS liegen oft auch Filme, die gehören zu Nido Media
+            if (s.uses.includes('media') && /^(filme|serien|movies|series|tv|tv shows|musik|music|videos?)$/i.test(i.name) && depth < 3) continue;
+            // Nido/<Person>/Dateien und Nido/Gemeinsam gehören zu „Files“, nicht in die Mediathek
+            const own = r.split('/');
+            if (own[0] === 'Nido' && (own[1] === 'Gemeinsam' || (own.length === 3 && own[2] === 'Dateien'))) continue;
+            if (depth < 20) await walk(join(dir, i.name), r, depth + 1);
+            continue;
+          }
+          const ext = extname(i.name).toLowerCase();
+          if (!i.isFile() || (!IMG.has(ext) && !VID.has(ext))) continue;
+          const f = await fs.stat(join(dir, i.name)).catch(() => null);
+          if (!f) continue;
+          seen.add(r);
+          const old = known.get(r);
+          if (!old || old.size !== f.size || Math.abs(old.mtime - f.mtimeMs) > 2000) jobs.push({ s, rel: r, size: f.size, mtime: f.mtimeMs, old });
+        }
+      };
+      await walk(s.path, '', 0);
+      if (complete) for (const [rel, r] of known) if (!seen.has(rel) && !r.deleted) await this.forget(r.id);
+    }
+    this.progress = { done: 0, total: jobs.length };
+    if (!jobs.length) return;
+    let next = 0;
+    await Promise.all([0, 1].map(async () => {
+      while (next < jobs.length) {
+        const j = jobs[next++];
+        try { await this.index(j.s, j.rel, j.size, j.mtime, j.old); } catch (e) { console.warn(`Foto ${j.rel}: ${errText(e)}`); }
+        this.progress.done++;
+        if (this.progress.done % 25 === 0) this.hub.emit({ type: 'photo-progress', ...this.progress });
+      }
+    }));
+    this.hub.emit({ type: 'photo-progress', ...this.progress });
+    this.hub.emit({ type: 'changed', what: 'photos' });
+  }
+  private async index(s: StorageSource, rel: string, size: number, mtime: number, old?: Row, hash?: string) {
+    const full = join(s.path, ...rel.split('/')), name = basename(full), ext = extname(name).toLowerCase(), video = VID.has(ext);
+    const id = old?.id || uid(), parts = rel.split('/');
+    const owner = parts[0] === 'Nido' && s.primary ? this.st.ownerOfFolder(parts[1]) || '' : '';
+    let taken = dateFromName(name) ?? mtime, width = 0, height = 0, lat: number | null = null, lon: number | null = null, camera: string | null = null, thumb = 0;
+    if (!video) {
+      const x = await exifr.parse(full, { gps: true, pick: ['DateTimeOriginal', 'CreateDate', 'Make', 'Model', 'GPSLatitude', 'GPSLongitude', 'GPSLatitudeRef', 'GPSLongitudeRef'] }).catch(() => null);
+      const d = x?.DateTimeOriginal ?? x?.CreateDate;
+      if (d instanceof Date && d.getTime() > 0) taken = d.getTime();
+      if (Number.isFinite(x?.latitude) && Number.isFinite(x?.longitude) && (x.latitude || x.longitude)) { lat = x.latitude; lon = x.longitude; }
+      if (x?.Model) camera = [x.Make && !String(x.Model).startsWith(x.Make) ? x.Make : '', x.Model].filter(Boolean).join(' ').slice(0, 80);
+      try {
+        const dim = await this.makeThumbs(full, ext, id);
+        width = dim.width; height = dim.height; thumb = 1;
+      } catch (e) { console.warn(`Vorschau ${rel}: ${errText(e)}`); }
+    }
+    this.db.run(`INSERT INTO photos (id, source, rel, name, kind, hash, taken, width, height, size, mtime, lat, lon, camera, owner, thumb) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT (source, rel) DO UPDATE SET hash=excluded.hash, taken=excluded.taken, width=excluded.width, height=excluded.height, size=excluded.size, mtime=excluded.mtime, lat=excluded.lat, lon=excluded.lon, camera=excluded.camera, owner=excluded.owner, thumb=excluded.thumb`,
+      id, s.id, rel, name, video ? 'video' : 'photo', hash ?? null, Math.round(taken), width, height, size, Math.round(mtime), lat, lon, camera, owner, thumb);
+    return id;
+  }
+  thumbPath(id: string, big: boolean) { return join(this.thumbs, id.slice(0, 2), `${id}-${big ? 'l' : 's'}.webp`); }
+  private async makeThumbs(full: string, ext: string, id: string) {
+    let input: string | Buffer = full;
+    if (ext === '.heic' || ext === '.heif') {
+      const convert = (await import('heic-convert')).default;
+      input = Buffer.from(await convert({ buffer: await fs.readFile(full), format: 'JPEG', quality: 0.92 }));
+    }
+    const img = sharp(input, { failOn: 'none', limitInputPixels: 3e8 }).rotate();
+    const meta = await sharp(input, { failOn: 'none', limitInputPixels: 3e8 }).metadata();
+    await fs.mkdir(join(this.thumbs, id.slice(0, 2)), { recursive: true });
+    await Promise.all([
+      img.clone().resize(480, 480, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 74 }).toFile(this.thumbPath(id, false)),
+      img.clone().resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toFile(this.thumbPath(id, true))
+    ]);
+    // heic-convert hat schon gedreht; sonst tauschen Hochkant-Bilder Breite und Höhe
+    const turned = typeof input === 'string' && (meta.orientation || 1) >= 5;
+    return { width: (turned ? meta.height : meta.width) || 0, height: (turned ? meta.width : meta.height) || 0 };
+  }
+  private async forget(id: string) {
+    this.db.run('DELETE FROM photos WHERE id = ?', id); this.db.run('DELETE FROM favorites WHERE photo_id = ?', id); this.db.run('DELETE FROM album_photos WHERE photo_id = ?', id);
+    await Promise.all([fs.rm(this.thumbPath(id, false), { force: true }), fs.rm(this.thumbPath(id, true), { force: true })]);
+  }
+
+  // ---- Wer darf was sehen ----
+  /** Eigene Fotos, freigegebene Ordner und geteilte Alben. Private Fotos anderer sieht auch der Admin nicht. */
+  private visible(u: NidoUser) {
+    if (u.role !== 'admin' && u.role !== 'member') return { sql: '0', p: [] as string[] };
+    const src = this.st.sources().filter((s) => this.st.canUse(u, s)).map((s) => s.id);
+    return { sql: `(p.owner = ? OR (p.owner = '' AND p.source IN (${src.map(() => '?').join(',') || "''"})))`, p: [u.id, ...src] };
+  }
+  private albumOk = `p.id IN (SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id, json_each(a.shared) j WHERE j.value = ? UNION SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE a.owner = ?)`;
+  private toPhoto(r: Row): Photo {
+    return { id: r.id, name: r.name, kind: r.kind, takenAt: r.taken, width: r.width, height: r.height, size: r.size, lat: r.lat ?? undefined, lon: r.lon ?? undefined, camera: r.camera ?? undefined, favorite: Boolean(r.fav), ownerId: r.owner, hasThumb: r.thumb === 1, deletedAt: r.deleted ?? undefined };
+  }
+  list(u: NidoUser, f: { before?: number; limit?: number; q?: string; favorites?: boolean; album?: string; trash?: boolean; kind?: string }): Photo[] {
+    const where: string[] = [], p: Array<string | number> = [u.id];
+    if (f.album) { this.album(u, f.album); where.push('p.id IN (SELECT photo_id FROM album_photos WHERE album_id = ?)'); p.push(f.album); }
+    else { const v = this.visible(u); where.push(v.sql); p.push(...v.p); }
+    where.push(f.trash ? 'p.deleted IS NOT NULL' : 'p.deleted IS NULL');
+    if (f.favorites) where.push('fv.photo_id IS NOT NULL');
+    if (f.kind === 'video' || f.kind === 'photo') { where.push('p.kind = ?'); p.push(f.kind); }
+    if (f.before) { where.push('p.taken < ?'); p.push(f.before); }
+    for (const w of (f.q || '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6)) {
+      const m = MONTHS.findIndex((x) => x.startsWith(w) && w.length >= 3);
+      if (/^(19|20)\d\d$/.test(w)) { where.push("strftime('%Y', p.taken / 1000, 'unixepoch', 'localtime') = ?"); p.push(w); }
+      else if (m >= 0) { where.push("strftime('%m', p.taken / 1000, 'unixepoch', 'localtime') = ?"); p.push(String(m + 1).padStart(2, '0')); }
+      else { where.push("(p.name LIKE ? ESCAPE '\\' OR p.camera LIKE ? ESCAPE '\\' OR p.rel LIKE ? ESCAPE '\\')"); const l = `%${w.replace(/[%_\\]/g, '\\$&')}%`; p.push(l, l, l); }
+    }
+    p.push(Math.min(f.limit || 300, 1000));
+    return this.db.all<Row>(`SELECT p.*, fv.photo_id IS NOT NULL fav FROM photos p LEFT JOIN favorites fv ON fv.photo_id = p.id AND fv.user_id = ? WHERE ${where.join(' AND ')} ORDER BY p.taken DESC, p.id LIMIT ?`, ...p).map((r) => this.toPhoto(r));
+  }
+  places(u: NidoUser) {
+    const v = this.visible(u);
+    return this.db.all<{ id: string; lat: number; lon: number }>(`SELECT p.id, p.lat, p.lon FROM photos p WHERE ${v.sql} AND p.deleted IS NULL AND p.lat IS NOT NULL ORDER BY p.taken DESC LIMIT 20000`, ...v.p).map((r) => ({ ...r }));
+  }
+  /** Zufällige Auswahl für die Diashow im Wand-Modus: nur freigegebene Alben, nie private Fotos */
+  slideshow(u: NidoUser) {
+    const v = u.role === 'wall' ? { sql: "p.id IN (SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id, json_each(a.shared) j WHERE j.value = ?)", p: [u.id] } : this.visible(u);
+    return this.db.all<{ id: string }>(`SELECT p.id FROM photos p WHERE ${v.sql} AND p.deleted IS NULL AND p.thumb = 1 ORDER BY random() LIMIT 100`, ...v.p).map((r) => r.id);
+  }
+  private row(u: NidoUser, id: string): Row {
+    const v = this.visible(u), wall = u.role === 'guest';
+    const r = wall ? undefined : this.db.one<Row>(`SELECT p.* FROM photos p WHERE p.id = ? AND (${v.sql} OR ${this.albumOk})`, id, ...v.p, u.id, u.id);
+    if (!r) throw notFound('Foto nicht gefunden');
+    return r;
+  }
+  file(u: NidoUser, id: string) { const r = this.row(u, id); return { full: join(this.st.source(r.source).path, ...r.rel.split('/')), name: r.name, row: r }; }
+  thumb(u: NidoUser, id: string, big: boolean) { const r = this.row(u, id); if (!r.thumb) throw notFound('Keine Vorschau'); return this.thumbPath(id, big); }
+
+  // ---- Hochladen ----
+  have(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.one('SELECT 1 FROM photos WHERE hash = ? AND owner = ?', h, u.id)); }
+  async upload(u: NidoUser, name: string, takenAt: number | undefined, req: IncomingMessage) {
+    const clean = cleanName(name), ext = extname(clean).toLowerCase();
+    if (!IMG.has(ext) && !VID.has(ext)) throw bad('Dieses Dateiformat kennt Nido Photos nicht');
+    const s = this.st.primary(), { tmp, hash, size } = await this.st.receive(req, s);
+    const dup = this.db.one<{ id: string; deleted: number | null }>('SELECT id, deleted FROM photos WHERE hash = ? AND owner = ?', hash, u.id);
+    if (dup) {
+      await fs.rm(tmp, { force: true });
+      return { id: dup.id, duplicate: true };
+    }
+    try {
+      const x = VID.has(ext) ? null : await exifr.parse(tmp, ['DateTimeOriginal']).catch(() => null);
+      const d = x?.DateTimeOriginal instanceof Date ? x.DateTimeOriginal : new Date(dateFromName(clean) ?? takenAt ?? Date.now());
+      if (takenAt) await fs.utimes(tmp, new Date(), new Date(takenAt));
+      const relDir = this.st.photoDir(u, d), dir = join(s.path, ...relDir.split('/'));
+      await fs.mkdir(dir, { recursive: true });
+      const dest = await freeName(dir, clean);
+      await fs.rename(tmp, dest);
+      const f = await fs.stat(dest), id = await this.index(s, `${relDir}/${basename(dest)}`, f.size, f.mtimeMs, undefined, hash);
+      this.changed();
+      return { id, duplicate: false, size };
+    } catch (e) { await fs.rm(tmp, { force: true }); throw e; }
+  }
+  private timer: NodeJS.Timeout | null = null;
+  private changed() { this.timer ??= setTimeout(() => { this.timer = null; this.hub.emit({ type: 'changed', what: 'photos' }); }, 800); }
+
+  favorite(u: NidoUser, ids: string[], on: boolean) {
+    for (const id of ids) { this.row(u, id); if (on) this.db.run('INSERT OR IGNORE INTO favorites VALUES (?,?)', u.id, id); else this.db.run('DELETE FROM favorites WHERE user_id = ? AND photo_id = ?', u.id, id); }
+    this.changed();
+  }
+  private mayDelete(u: NidoUser, r: Row) {
+    if (r.owner === u.id) return;
+    if (r.owner) throw forbidden('Das Foto gehört jemand anderem');
+    if (!this.st.source(r.source).writable || u.role !== 'admin') throw forbidden('Diesen Ordner darf Nido nur lesen, das Original bleibt unverändert');
+  }
+  trash(u: NidoUser, ids: string[], on: boolean) {
+    const rows = ids.map((id) => this.row(u, id)); rows.forEach((r) => this.mayDelete(u, r));
+    for (const r of rows) this.db.run('UPDATE photos SET deleted = ? WHERE id = ?', on ? Date.now() : null, r.id);
+    this.changed();
+  }
+  private async erase(r: Row) {
+    const s = this.st.sources().find((x) => x.id === r.source);
+    if (!s || !existsSync(s.path)) throw bad('Der Speicher ist gerade nicht erreichbar');
+    await fs.rm(join(s.path, ...r.rel.split('/')), { force: true });
+    await this.forget(r.id);
+  }
+  async purge(u: NidoUser, ids: string[]) {
+    for (const id of ids) { const r = this.row(u, id); this.mayDelete(u, r); if (!r.deleted) throw bad('Endgültig löschen geht nur aus dem Papierkorb'); await this.erase(r); }
+    this.changed();
+  }
+  async purgeOld(days = 30) { for (const r of this.db.all<Row>('SELECT * FROM photos WHERE deleted < ?', Date.now() - days * 86400000)) await this.erase(r).catch(() => {}); }
+
+  // ---- Alben ----
+  private album(u: NidoUser, id: string) {
+    const a = this.db.one<AlbumRow>('SELECT * FROM albums WHERE id = ?', id);
+    if (!a || (a.owner !== u.id && !(JSON.parse(a.shared) as string[]).includes(u.id))) throw notFound('Album nicht gefunden');
+    return a;
+  }
+  albums(u: NidoUser): Album[] {
+    return this.db.all<AlbumRow & { n: number; cover: string | null; oname: string | null }>(`SELECT a.*, (SELECT name FROM users WHERE id = a.owner) oname,
+      (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL) n,
+      (SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL AND p.thumb = 1 ORDER BY p.taken DESC LIMIT 1) cover
+      FROM albums a WHERE a.owner = ? OR EXISTS (SELECT 1 FROM json_each(a.shared) WHERE value = ?) ORDER BY a.updated DESC`, u.id, u.id)
+      .map((a) => ({ id: a.id, name: a.name, ownerId: a.owner, ownerName: a.oname || '', sharedWith: JSON.parse(a.shared), count: a.n, coverId: a.cover ?? undefined, updatedAt: a.updated }));
+  }
+  createAlbum(u: NidoUser, name: string) {
+    const id = uid();
+    this.db.run('INSERT INTO albums (id, name, owner, updated) VALUES (?,?,?,?)', id, name, u.id, Date.now());
+    this.hub.emit({ type: 'changed', what: 'albums' });
+    return { id };
+  }
+  updateAlbum(u: NidoUser, id: string, b: { name?: string; sharedWith?: string[]; add?: string[]; remove?: string[] }) {
+    const a = this.album(u, id), mine = a.owner === u.id;
+    if ((b.name || b.sharedWith) && !mine) throw forbidden('Das darf nur, wem das Album gehört');
+    if (b.name) this.db.run('UPDATE albums SET name = ? WHERE id = ?', b.name, id);
+    if (b.sharedWith) {
+      const ok = new Set(this.hub.auth.users().filter((x) => x.role !== 'guest').map((x) => x.id));
+      this.db.run('UPDATE albums SET shared = ? WHERE id = ?', JSON.stringify(b.sharedWith.filter((x) => ok.has(x) && x !== a.owner)), id);
+    }
+    const v = this.visible(u);
+    for (const pid of b.add || []) {
+      // Nur was man selbst sehen darf, nicht was man nur über ein anderes Album sieht
+      if (!this.db.one(`SELECT 1 FROM photos p WHERE p.id = ? AND ${v.sql}`, pid, ...v.p)) throw notFound('Foto nicht gefunden');
+      this.db.run('INSERT OR IGNORE INTO album_photos VALUES (?,?)', id, pid);
+    }
+    for (const pid of b.remove || []) {
+      const r = this.db.one<Row>('SELECT * FROM photos WHERE id = ?', pid);
+      if (!mine && r?.owner !== u.id) throw forbidden('Du kannst nur deine eigenen Fotos herausnehmen');
+      this.db.run('DELETE FROM album_photos WHERE album_id = ? AND photo_id = ?', id, pid);
+    }
+    this.db.run('UPDATE albums SET updated = ? WHERE id = ?', Date.now(), id);
+    this.hub.emit({ type: 'changed', what: 'albums' });
+  }
+  deleteAlbum(u: NidoUser, id: string) {
+    if (this.album(u, id).owner !== u.id) throw forbidden('Das darf nur, wem das Album gehört');
+    this.db.run('DELETE FROM albums WHERE id = ?', id);
+    this.hub.emit({ type: 'changed', what: 'albums' });
+  }
+}
+
+const MONTHS = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
+/** IMG_20241224_183012.jpg, 2024-12-24 18.30.12.jpg, PXL_20241224_… */
+export function dateFromName(name: string): number | null {
+  const m = /(?:^|\D)((?:19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:[-_. T]+([01]\d|2[0-3])[-_.:]?([0-5]\d)[-_.:]?([0-5]\d))?(?=\D|\d{3}\D|$)/.exec(name);
+  if (!m) return null;
+  const t = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 12), +(m[5] || 0), +(m[6] || 0)).getTime();
+  return t <= Date.now() + 86400000 ? t : null;
+}
