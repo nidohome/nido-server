@@ -1,6 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { dirname, join, normalize, sep } from 'node:path';
 import type { DeviceCommand, DeviceState, DiscoveredDevice, NidoDevice, PluginInfo, PluginManifest } from '@nido/shared';
 import type { Config } from './config.ts';
@@ -31,9 +31,12 @@ export class Plugins {
 
   constructor(cfg: Config, db: Db, hooks: PluginHooks) {
     this.db = db; this.hooks = hooks;
-    this.dir = join(cfg.dataDir, 'plugins');
-    this.builtinDir = join(cfg.root, 'plugins');
-    mkdirSync(this.dir, { recursive: true });
+    const own = join(cfg.dataDir, 'plugins');
+    mkdirSync(own, { recursive: true });
+    // Node prüft die Leserechte am echten Pfad. Hinter einer Verknüpfung (z. B. /var auf dem Mac) startet sonst kein Plugin.
+    this.dir = realpathSync(own);
+    this.builtinDir = existsSync(cfg.pluginsDir) ? realpathSync(cfg.pluginsDir) : cfg.pluginsDir;
+    if (!existsSync(this.builtinDir)) console.warn(`Keine mitgelieferten Plugins gefunden (${this.builtinDir}). Klone nido-plugins neben nido-server oder setze NIDO_PLUGINS.`);
     this.scan(this.builtinDir, true);
     this.scan(this.dir, false);
   }

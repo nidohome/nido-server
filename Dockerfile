@@ -5,15 +5,9 @@ COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/
 COPY apps/server/package.json apps/server/
-COPY apps/dashboard/package.json apps/dashboard/
-COPY apps/control/package.json apps/control/
-COPY apps/photos/package.json apps/photos/
-COPY apps/files/package.json apps/files/
-COPY apps/media/package.json apps/media/
 COPY apps/admin/package.json apps/admin/
 
 FROM deps AS web
-# Keine Install-Skripte: Electron und Co. braucht der Server nicht
 RUN npm ci --ignore-scripts
 COPY . .
 RUN npm run build
@@ -31,12 +25,8 @@ COPY --from=prod /nido/node_modules node_modules
 COPY package.json ./
 COPY packages/shared packages/shared
 COPY apps/server apps/server
-COPY plugins plugins
-COPY --from=web /nido/apps/dashboard/dist apps/dashboard/dist
-COPY --from=web /nido/apps/control/dist apps/control/dist
-COPY --from=web /nido/apps/photos/dist apps/photos/dist
-COPY --from=web /nido/apps/files/dist apps/files/dist
-COPY --from=web /nido/apps/media/dist apps/media/dist
+# Repo nido-plugins, kommt als zweiter Build-Kontext dazu (siehe deploy/docker-compose.yml)
+COPY --from=plugins . plugins
 COPY --from=web /nido/apps/admin/dist apps/admin/dist
 VOLUME /data
 EXPOSE 8080 8443 51820/udp

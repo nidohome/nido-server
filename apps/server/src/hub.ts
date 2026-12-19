@@ -26,7 +26,7 @@ export class Hub {
   /** Automationen hängen sich hier ein */
   onState: (d: NidoDevice, before: DeviceState, wasOnline: boolean) => void = () => {};
   /** Was dieser Server kann und womit er verknüpft ist */
-  reach: () => Pick<Snapshot, 'modules' | 'services' | 'link'> = () => ({ modules: ['home', 'storage'], services: [], link: null });
+  reach: () => Pick<Snapshot, 'modules' | 'services' | 'web' | 'link'> = () => ({ modules: ['home', 'storage'], services: [], web: [], link: null });
   onPresence: (event: 'first-home' | 'all-away') => void = () => {};
 
   constructor(cfg: Config, db: Db, auth: Auth) {

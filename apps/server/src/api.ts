@@ -114,7 +114,7 @@ export function routes(r: Router, s: Services) {
     const p = auth.startPairing(userId, wall), host = c.req.headers.host || '';
     // Am Server selbst geöffnet hilft „localhost“ keinem Handy weiter
     const base = `${c.secure ? 'https' : 'http'}://${/^(localhost|127\.)/.test(host) ? `${lanAddresses()[0] || `${cfg.host}.local`}:${host.split(':')[1] || cfg.port}` : host}`;
-    const url = `${base}${wall ? '/' : cfg.home ? '/control/' : '/photos/'}#pair=${p.code}`;
+    const url = `${base}${wall ? '/' : hub.reach().web.find((x) => x === (cfg.home ? '/control/' : '/photos/')) || '/'}#pair=${p.code}`;
     return { ...p, url, qr: await QRCode.toString(url, { type: 'svg', margin: 1 }) };
   });
 

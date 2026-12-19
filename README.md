@@ -1,0 +1,77 @@
+# Nido Server
+
+Die Zentrale von Nido. Läuft per Docker zu Hause, zum Beispiel auf einem NAS oder Mini-PC, und kümmert sich um Geräte, Räume, Szenen, Abläufe, Fotos, Dateien und Medien. Keine Cloud, kein Konto bei uns.
+
+Eingerichtet wird er im Browser über die Verwaltung. Die Apps liegen in eigenen Repos und reden über die API mit dem Server.
+
+![Verwaltung](docs/bilder/verwaltung.png)
+
+## Starten
+
+Zum Entwickeln und Selberbauen muss [nido-plugins](https://github.com/nidohome/nido-plugins) neben diesem Ordner liegen:
+
+```
+nidohome/
+├── nido-server/
+└── nido-plugins/
+```
+
+**Mit Docker:**
+
+```
+cd deploy
+docker compose up -d
+```
+
+**Ohne Docker** (braucht [Node.js 24](https://nodejs.org)):
+
+```
+npm ci --ignore-scripts
+npm run build
+npm start
+```
+
+Unter Windows geht auch ein Doppelklick auf `Nido Server starten.cmd`.
+
+Danach `http://localhost:8080` öffnen, im Heimnetz `http://nido.local:8080`. Ohne smarte Geräte hilft das Plugin „Demo“ zum Ausprobieren.
+
+## Aufbau
+
+| Ordner | Inhalt |
+| --- | --- |
+| `apps/server` | Der Server (Node.js, ohne Build-Schritt) |
+| `apps/admin` | Die Verwaltung im Browser |
+| `packages/shared` | Typen der API, Verbindung zum Server |
+| `packages/ui` | Gemeinsame Oberfläche der Web-Apps |
+| `deploy` | Docker Compose, dazu optional Jellyfin und Samba |
+
+`packages/` wird hier gepflegt. [nido-app-desktop](https://github.com/nidohome/nido-app-desktop) hat eine Kopie und holt sie mit `npm run sync:shared`.
+
+## Einstellungen
+
+| Variable | Bedeutung |
+| --- | --- |
+| `NIDO_PORT`, `NIDO_HTTPS_PORT` | Ports, sonst 8080 und 8443 |
+| `NIDO_DATA` | Ordner für Datenbank und Einstellungen |
+| `NIDO_PLUGINS` | Ordner mit den mitgelieferten Plugins |
+| `NIDO_WEB` | Ordner mit gebauten Web-Apps aus nido-app-desktop. Ohne ihn liefert der Server nur die Verwaltung aus |
+
+## Entwickeln
+
+```
+npm run dev                     Server, startet bei Änderungen neu
+npm run dev -w @nido/admin      Verwaltung mit Live-Vorschau
+npm test                        Tests
+npm run typecheck               Typen prüfen
+```
+
+## Sicherheit
+
+- Es gibt keine Standard-Passwörter. Ohne PIN macht Nido keine Tür auf.
+- Jedes Gerät hat seinen eigenen Zugang und lässt sich in der Verwaltung sperren.
+- Im Heimnetz läuft Nido über HTTP, verschlüsselt über `https://nido.local:8443` mit eigenem Zertifikat.
+- Die Ports 8080 und 8443 nie im Router freigeben. Für unterwegs ist Nido Connect (WireGuard) da.
+
+## Stand
+
+Automatische Tests laufen durch. Docker, Nido Connect und echte Geräte sind noch nicht getestet.

@@ -39,9 +39,11 @@ export async function startNido(over: Partial<Config> = {}) {
   applyRestore(cfg.dataDir);
   const db = new Db(cfg.dataDir), auth = new Auth(db), hub = new Hub(cfg, db, auth), auto = new Automations(hub);
   const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub);
-  hub.reach = () => ({ modules: [...(cfg.home ? ['home' as const] : []), ...(cfg.storage ? ['storage' as const] : [])], services: [...(cfg.home ? ['devices', 'connect'] : []), ...(cfg.storage || link.joined ? ['photos', 'files', 'media'] : [])], link: link.state() });
-  const app = (n: string) => join(cfg.root, 'apps', n, 'dist');
-  const router = new Router(auth, cfg, link, [...['photos', 'files', 'media', 'admin', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: app(n) })), ...(cfg.home ? [{ prefix: '/', dir: app('dashboard') }] : [])]);
+  // Der Server bringt nur die Verwaltung mit. Die anderen Web-Apps gibt es nur, wenn NIDO_WEB auf sie zeigt.
+  const web = [...['photos', 'files', 'media', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: join(cfg.webDir, n) })), ...(cfg.home ? [{ prefix: '/', dir: join(cfg.webDir, 'dashboard') }] : [])]
+    .filter((a) => cfg.webDir && existsSync(join(a.dir, 'index.html')));
+  hub.reach = () => ({ modules: [...(cfg.home ? ['home' as const] : []), ...(cfg.storage ? ['storage' as const] : [])], services: [...(cfg.home ? ['devices', 'connect'] : []), ...(cfg.storage || link.joined ? ['photos', 'files', 'media'] : [])], web: web.map((a) => a.prefix), link: link.state() });
+  const router = new Router(auth, cfg, link, [{ prefix: '/admin/', dir: join(cfg.root, 'apps/admin/dist') }, ...web]);
   const live = new Live(hub, link), servers: Server[] = [];
 
   let closing: Promise<void> | null = null;

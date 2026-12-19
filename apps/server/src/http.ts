@@ -123,7 +123,7 @@ export class Router {
     if (p === '/') {
       // Frisch installiert: direkt in die Einrichtung
       if (!this.auth.setupDone) { res.writeHead(302, { Location: '/admin/' }).end(); return; }
-      if (!this.cfg.home) { res.writeHead(302, { Location: '/photos/' }).end(); return; }
+      if (!this.apps.some((a) => a.prefix === '/')) { res.writeHead(302, { Location: this.apps.some((a) => a.prefix === '/photos/') ? '/photos/' : '/admin/' }).end(); return; }
     }
     // Noch kein Nido Speicher verknüpft: dorthin, wo man das macht
     if (!this.cfg.storage && !this.link.joined && /^\/(photos|files|media)(\/|$)/.test(p)) { res.writeHead(302, { Location: '/admin/#link' }).end(); return; }

@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Nido
+title Nido Server
 cd /d "%~dp0"
 where node >nul 2>nul || (
   echo Nido braucht Node.js ab Version 24: https://nodejs.org

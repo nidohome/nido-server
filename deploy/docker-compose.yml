@@ -1,5 +1,4 @@
-# Alles auf einem Gerät: Nido Home, Nido Speicher und Matter.
-# Getrennt geht auch: nido-home.yml und nido-speicher.yml.
+# Nido Server und Matter.
 #   docker compose up -d          starten
 #   http://nido.local:8080        einrichten
 # Netzwerk „host“ ist nötig: Nur so finden sich Geräte im Heimnetz (mDNS, Broadcast, Wake-on-LAN).
@@ -9,7 +8,11 @@ name: nido
 services:
   server:
     image: nido/server:latest
-    build: ..
+    # Zum Selberbauen muss nido-plugins neben nido-server liegen
+    build:
+      context: ..
+      additional_contexts:
+        plugins: ../../nido-plugins
     restart: unless-stopped
     network_mode: host
     cap_drop: [ALL]

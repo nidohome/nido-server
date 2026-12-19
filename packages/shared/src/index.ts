@@ -256,6 +256,8 @@ export interface Snapshot {
   settings: HomeSettings;
   modules: Module[];
   services: string[];
+  /** Web-Apps, die dieser Server ausliefert, z. B. „/photos/“. Die Verwaltung gibt es immer. */
+  web: string[];
   link: LinkState | null;
 }
 

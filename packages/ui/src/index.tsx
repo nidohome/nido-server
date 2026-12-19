@@ -111,7 +111,7 @@ const APPS = [
   { path: '/files/', name: 'Files', icon: FolderOpen, roles: 'am' }, { path: '/media/', name: 'Media', icon: Film, roles: 'am' }, { path: '/admin/', name: 'Verwaltung', icon: Settings2, roles: 'a' }
 ];
 /** Nido Home und Nido Speicher laufen auch einzeln. Gezeigt wird nur, was es hier gibt. */
-const runs = (path: string, s: Snapshot | null) => !s || (path === '/' || path === '/control/' ? s.modules.includes('home') : ['/photos/', '/files/', '/media/'].includes(path) ? s.services.includes('photos') : true);
+const runs = (path: string, s: Snapshot | null) => !s || ((path === '/admin/' || s.web.includes(path)) && (path === '/' || path === '/control/' ? s.modules.includes('home') : ['/photos/', '/files/', '/media/'].includes(path) ? s.services.includes('photos') : true));
 export function AppSwitch() {
   const [open, setOpen] = useState(false), { snap } = useNido(), r = snap?.me.role[0] || 'g';
   return <>
