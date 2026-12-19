@@ -2,9 +2,9 @@ import { existsSync, promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { extname, join } from 'node:path';
 import type { MediaItem, NidoUser } from '@nido/shared';
-import type { Db } from './db.ts';
+import type { Db } from '../core/db.ts';
 import { type Storage, mimeOf } from './storage.ts';
-import { errText, notFound } from './util.ts';
+import { errText, notFound } from '../core/util.ts';
 
 const VID = new Set(['.mp4', '.m4v', '.webm', '.mkv', '.mov', '.avi']), AUD = new Set(['.mp3', '.m4a', '.flac', '.ogg', '.opus', '.wav', '.aac']);
 type Stored = Omit<MediaItem, 'positionSec'>;

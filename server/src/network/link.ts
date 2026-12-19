@@ -4,11 +4,11 @@ import { Agent as TlsAgent, request as httpsRequest } from 'node:https';
 import { connect as tlsConnect } from 'node:tls';
 import { WebSocket } from 'ws';
 import type { HomeInfo, LinkState, NidoUser, Role, ServerEvent } from '@nido/shared';
-import type { Auth } from './auth.ts';
-import type { Config } from './config.ts';
-import type { Db } from './db.ts';
-import type { Hub } from './hub.ts';
-import { HttpError, Throttle, bad, errText, forbidden, secret, sha, str } from './util.ts';
+import type { Auth } from '../core/auth.ts';
+import type { Config } from '../core/config.ts';
+import type { Db } from '../core/db.ts';
+import type { Hub } from '../home/hub.ts';
+import { HttpError, Throttle, bad, errText, forbidden, secret, sha, str } from '../core/util.ts';
 
 /** Was zu Nido Speicher gehört. Läuft der woanders, reicht Nido Home genau diese Adressen weiter. */
 export const STORAGE_PATH = /^\/api\/(photos|albums|files|shares|media|storage)(\/|$)|^\/s\//;

@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import sharp from 'sharp';
-import { wgKeys } from '../src/connect.ts';
-import { parse } from '../src/media.ts';
-import { dateFromName } from '../src/photos.ts';
+import { wgKeys } from '../src/network/connect.ts';
+import { parse } from '../src/storage/media.ts';
+import { dateFromName } from '../src/storage/photos.ts';
 import { App, server, setup, until } from './helpers.ts';
 
 let s: Awaited<ReturnType<typeof server>>, admin: App, ben: App, benId = '', nas = '', src = '';

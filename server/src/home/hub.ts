@@ -1,10 +1,10 @@
 import type { Automation, Capability, DeviceCommand, DeviceState, DeviceType, DiscoveredDevice, HomeSettings, NidoDevice, NidoUser, Notification, Room, Scene, ServerEvent, Snapshot } from '@nido/shared';
 import { kelvinToHex } from '@nido/shared/color';
-import type { Auth, Who } from './auth.ts';
-import type { Config } from './config.ts';
-import type { Db } from './db.ts';
+import type { Auth, Who } from '../core/auth.ts';
+import type { Config } from '../core/config.ts';
+import type { Db } from '../core/db.ts';
 import { Plugins } from './plugins.ts';
-import { HttpError, bad, errText, forbidden, notFound, num, oneOf, str, uid } from './util.ts';
+import { HttpError, bad, errText, forbidden, notFound, num, oneOf, str, uid } from '../core/util.ts';
 
 export const TYPES: DeviceType[] = ['light', 'switch', 'plug', 'cover', 'lock', 'sensor', 'camera', 'climate', 'tv', 'vacuum', 'appliance', 'garden', 'energy', 'nas'];
 const CAPS: Capability[] = ['on', 'brightness', 'color', 'kelvin', 'position', 'targetTemp', 'lock', 'latch', 'wake', 'snapshot'];

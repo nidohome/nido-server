@@ -31,7 +31,7 @@ npm run build
 npm start
 ```
 
-Unter Windows geht auch ein Doppelklick auf `Nido Server starten.cmd`.
+Unter Windows geht auch ein Doppelklick auf `deploy/Nido Server starten.cmd`.
 
 Danach `http://localhost:8080` öffnen, im Heimnetz `http://nido.local:8080`. Ohne smarte Geräte hilft das Plugin „Demo“ zum Ausprobieren.
 
@@ -39,11 +39,23 @@ Danach `http://localhost:8080` öffnen, im Heimnetz `http://nido.local:8080`. Oh
 
 | Ordner | Inhalt |
 | --- | --- |
-| `apps/server` | Der Server (Node.js, ohne Build-Schritt) |
-| `apps/admin` | Die Verwaltung im Browser |
+| `server` | Der Server (Node.js, ohne Build-Schritt) |
+| `admin` | Die Verwaltung im Browser |
 | `packages/shared` | Typen der API, Verbindung zum Server |
-| `packages/ui` | Gemeinsame Oberfläche der Web-Apps |
+| `packages/ui` | Gemeinsame Bausteine für die Oberfläche (Verwaltung und Web-Apps) |
 | `deploy` | Docker Compose, dazu optional Jellyfin und Samba |
+
+In `server/src`:
+
+| Ordner | Inhalt |
+| --- | --- |
+| `api` | Schnittstelle für die Apps: HTTP und Live-Verbindung |
+| `home` | Geräte, Räume, Szenen, Abläufe, Plugins |
+| `storage` | Dateien, Fotos und Medien auf dem Speicher |
+| `network` | Heimnetz, Nido Connect, Verknüpfung |
+| `core` | Anmeldung, Datenbank, Einstellungen, Sicherung |
+
+Die Oberflächen von Photos, Files und Media liegen nicht hier, sondern in den App-Repos. Der Server verwaltet nur die Daten dazu.
 
 `packages/` wird hier gepflegt. [nido-app-desktop](https://github.com/nidohome/nido-app-desktop) hat eine Kopie und holt sie mit `npm run sync:shared`.
 

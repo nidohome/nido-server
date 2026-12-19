@@ -4,11 +4,11 @@ import { basename, extname, join } from 'node:path';
 import exifr from 'exifr';
 import sharp from 'sharp';
 import type { Album, NidoUser, Photo, StorageSource } from '@nido/shared';
-import type { Config } from './config.ts';
-import type { Db } from './db.ts';
-import type { Hub } from './hub.ts';
+import type { Config } from '../core/config.ts';
+import type { Db } from '../core/db.ts';
+import type { Hub } from '../home/hub.ts';
 import { type Storage, cleanName, freeName } from './storage.ts';
-import { bad, errText, forbidden, notFound, uid } from './util.ts';
+import { bad, errText, forbidden, notFound, uid } from '../core/util.ts';
 
 const IMG = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic', '.heif', '.dng']);
 const VID = new Set(['.mp4', '.m4v', '.mov', '.webm']);

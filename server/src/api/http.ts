@@ -2,11 +2,11 @@ import { existsSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import type { Role } from '@nido/shared';
-import type { Auth, Who } from './auth.ts';
-import type { Config } from './config.ts';
-import { HOME_PATH, type Link, STORAGE_PATH } from './link.ts';
-import { MIME, sendStatic } from './storage.ts';
-import { HttpError, bad, cleanIp, errText, forbidden, isLocalIp } from './util.ts';
+import type { Auth, Who } from '../core/auth.ts';
+import type { Config } from '../core/config.ts';
+import { HOME_PATH, type Link, STORAGE_PATH } from '../network/link.ts';
+import { MIME, sendStatic } from '../storage/storage.ts';
+import { HttpError, bad, cleanIp, errText, forbidden, isLocalIp } from '../core/util.ts';
 
 export interface Ctx {
   req: IncomingMessage; res: ServerResponse; url: URL; params: string[]; who: Who; ip: string; secure: boolean;

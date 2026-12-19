@@ -1,11 +1,11 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { type WebSocket, WebSocketServer } from 'ws';
 import type { ClientMessage, NidoUser, ServerEvent } from '@nido/shared';
-import type { Auth, Who } from './auth.ts';
+import type { Auth, Who } from '../core/auth.ts';
 import { cookieName, cookieOf, isRemote, isSecure } from './http.ts';
-import type { Hub } from './hub.ts';
-import type { Link } from './link.ts';
-import { HttpError, cleanIp, errText } from './util.ts';
+import type { Hub } from '../home/hub.ts';
+import type { Link } from '../network/link.ts';
+import { HttpError, cleanIp, errText } from '../core/util.ts';
 
 interface Client { ws: WebSocket; sessionId: string; remote: boolean; ip: string; alive: boolean; refresh?: NodeJS.Timeout; count: number; since: number }
 

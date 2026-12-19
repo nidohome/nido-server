@@ -1,7 +1,7 @@
 import type { Automation, AutomationAction, Condition, DeviceState, NidoDevice, Trigger } from '@nido/shared';
 import { sunAltitude, sunTimes } from '@nido/shared/sun';
 import type { Hub } from './hub.ts';
-import { bad, errText, notFound, num, obj, oneOf, str, uid } from './util.ts';
+import { bad, errText, notFound, num, obj, oneOf, str, uid } from '../core/util.ts';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const KEYS = ['on', 'brightness', 'position', 'temperature', 'humidity', 'battery', 'powerW', 'locked', 'open', 'motion', 'water', 'targetTemp'] as const;

@@ -4,22 +4,22 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { statfs } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { routes } from './api.ts';
-import { Auth } from './auth.ts';
-import { Automations } from './automations.ts';
-import { Backups, applyRestore } from './backup.ts';
-import { type Config, VERSION, loadConfig, readArgs } from './config.ts';
-import { Connect } from './connect.ts';
-import { Db } from './db.ts';
-import { Router } from './http.ts';
-import { Hub } from './hub.ts';
-import { Link } from './link.ts';
-import { Live } from './live.ts';
-import { announce, lanAddresses } from './mdns.ts';
-import { Media } from './media.ts';
-import { Photos } from './photos.ts';
-import { Storage } from './storage.ts';
-import { errText } from './util.ts';
+import { routes } from './api/api.ts';
+import { Auth } from './core/auth.ts';
+import { Automations } from './home/automations.ts';
+import { Backups, applyRestore } from './core/backup.ts';
+import { type Config, VERSION, loadConfig, readArgs } from './core/config.ts';
+import { Connect } from './network/connect.ts';
+import { Db } from './core/db.ts';
+import { Router } from './api/http.ts';
+import { Hub } from './home/hub.ts';
+import { Link } from './network/link.ts';
+import { Live } from './api/live.ts';
+import { announce, lanAddresses } from './network/mdns.ts';
+import { Media } from './storage/media.ts';
+import { Photos } from './storage/photos.ts';
+import { Storage } from './storage/storage.ts';
+import { errText } from './core/util.ts';
 
 async function certificate(cfg: Config) {
   const dir = join(cfg.dataDir, 'tls'), k = join(dir, 'key.pem'), c = join(dir, 'cert.pem');
@@ -43,7 +43,7 @@ export async function startNido(over: Partial<Config> = {}) {
   const web = [...['photos', 'files', 'media', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: join(cfg.webDir, n) })), ...(cfg.home ? [{ prefix: '/', dir: join(cfg.webDir, 'dashboard') }] : [])]
     .filter((a) => cfg.webDir && existsSync(join(a.dir, 'index.html')));
   hub.reach = () => ({ modules: [...(cfg.home ? ['home' as const] : []), ...(cfg.storage ? ['storage' as const] : [])], services: [...(cfg.home ? ['devices', 'connect'] : []), ...(cfg.storage || link.joined ? ['photos', 'files', 'media'] : [])], web: web.map((a) => a.prefix), link: link.state() });
-  const router = new Router(auth, cfg, link, [{ prefix: '/admin/', dir: join(cfg.root, 'apps/admin/dist') }, ...web]);
+  const router = new Router(auth, cfg, link, [{ prefix: '/admin/', dir: join(cfg.root, 'admin/dist') }, ...web]);
   const live = new Live(hub, link), servers: Server[] = [];
 
   let closing: Promise<void> | null = null;

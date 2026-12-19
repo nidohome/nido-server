@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { dirname, join, normalize, sep } from 'node:path';
 import type { DeviceCommand, DeviceState, DiscoveredDevice, NidoDevice, PluginInfo, PluginManifest } from '@nido/shared';
-import type { Config } from './config.ts';
-import type { Db } from './db.ts';
-import { HttpError, bad, errText, notFound, obj, oneOf, str } from './util.ts';
+import type { Config } from '../core/config.ts';
+import type { Db } from '../core/db.ts';
+import { HttpError, bad, errText, notFound, obj, oneOf, str } from '../core/util.ts';
 
 interface Saved { enabled: boolean; config: Record<string, unknown> }
 interface Waiting { ok: (v: unknown) => void; fail: (e: Error) => void; timer: NodeJS.Timeout }

@@ -6,10 +6,10 @@ import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import QRCode from 'qrcode';
-import type { Config } from './config.ts';
-import type { Db } from './db.ts';
+import type { Config } from '../core/config.ts';
+import type { Db } from '../core/db.ts';
 import { lanAddresses } from './mdns.ts';
-import { WG_PREFIX, bad, errText, notFound, uid } from './util.ts';
+import { WG_PREFIX, bad, errText, notFound, uid } from '../core/util.ts';
 
 const run = promisify(execFile);
 interface Peer { id: string; name: string; userId: string; pub: string; psk: string; n: number; createdAt: number }

@@ -4,8 +4,8 @@ WORKDIR /nido
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/
-COPY apps/server/package.json apps/server/
-COPY apps/admin/package.json apps/admin/
+COPY server/package.json server/
+COPY admin/package.json admin/
 
 FROM deps AS web
 RUN npm ci --ignore-scripts
@@ -24,12 +24,12 @@ ENV NODE_ENV=production NIDO_DATA=/data
 COPY --from=prod /nido/node_modules node_modules
 COPY package.json ./
 COPY packages/shared packages/shared
-COPY apps/server apps/server
+COPY server server
 # Repo nido-plugins, kommt als zweiter Build-Kontext dazu (siehe deploy/docker-compose.yml)
 COPY --from=plugins . plugins
-COPY --from=web /nido/apps/admin/dist apps/admin/dist
+COPY --from=web /nido/admin/dist admin/dist
 VOLUME /data
 EXPOSE 8080 8443 51820/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.NIDO_PORT||8080)+'/api/info').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 ENTRYPOINT ["tini", "--"]
-CMD ["node", "apps/server/src/main.ts"]
+CMD ["node", "server/src/main.ts"]
