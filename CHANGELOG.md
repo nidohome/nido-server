@@ -4,6 +4,15 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Foto-Links für Leute ohne Konto
+
+- Links auf ein Album oder bis zu 500 ausgewählte Fotos, mit Passwort, Ablaufdatum und Schalter fürs Herunterladen
+  (`server/src/storage/links.ts`, Anfragen unter `/api/photos/links` und `/l/…`).
+- Ein Link zeigt nie mehr, als die Person sehen darf, die ihn erstellt hat. Das prüft der Server bei jedem Aufruf: Gelöschtes
+  verschwindet sofort, Fotos anderer in geteilten Alben bleiben außen vor.
+- Ohne Passwort verrät ein geschützter Link nicht einmal seinen Namen. Falsche Versuche werden gebremst.
+- Eigene kleine Seite für Gäste ohne fremde Bausteine (`server/src/guest/`). Vorschauen enthalten keinen Aufnahmeort.
+
 ## 2026-12-20 · Platz der eigenen Fotos
 
 - `GET /api/photos/space` sagt, wie viel Platz die eigenen Fotos, Videos und der Papierkorb belegen und wie viel frei ist.

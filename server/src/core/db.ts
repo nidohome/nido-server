@@ -34,6 +34,9 @@ export class Db {
       CREATE TABLE IF NOT EXISTS album_photos (album_id TEXT NOT NULL REFERENCES albums(id) ON DELETE CASCADE, photo_id TEXT NOT NULL, PRIMARY KEY (album_id, photo_id));
       CREATE TABLE IF NOT EXISTS file_trash (id TEXT PRIMARY KEY, source TEXT NOT NULL, rel TEXT NOT NULL, name TEXT NOT NULL, dir INTEGER NOT NULL, size INTEGER NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, source TEXT NOT NULL, rel TEXT NOT NULL, name TEXT NOT NULL, user_id TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS photo_links (id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL, album_id TEXT REFERENCES albums(id) ON DELETE CASCADE, name TEXT NOT NULL, pass TEXT,
+        download INTEGER NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS photo_link_items (link_id TEXT NOT NULL REFERENCES photo_links(id) ON DELETE CASCADE, photo_id TEXT NOT NULL, PRIMARY KEY (link_id, photo_id));
       CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, source TEXT NOT NULL, rel TEXT NOT NULL, data TEXT NOT NULL, UNIQUE (source, rel));
       CREATE TABLE IF NOT EXISTS progress (user_id TEXT NOT NULL, media_id TEXT NOT NULL, sec REAL NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, media_id));
     `);

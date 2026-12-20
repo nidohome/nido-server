@@ -35,6 +35,8 @@ export const isSecure = (req: IncomingMessage) => Boolean((req.socket as { encry
 
 /** Bilder und Videos, die auch mit dem kurzlebigen Medien-Schlüssel laden */
 const MEDIA_PATH = /^\/api\/(files\/content|photos\/[^/]+\/[^/]+|media\/[^/]+\/stream)$/;
+/** Links für Leute ohne Konto: einzelne Dateien und Fotos */
+const GUEST_PATH = /^\/[sl]\//;
 const rank: Record<Role, number> = { admin: 3, member: 2, guest: 1, wall: 1 };
 const needs: Record<Level, number> = { open: 0, any: 1, member: 2, admin: 3 };
 
@@ -64,7 +66,7 @@ export class Router {
         if (req.headers['access-control-request-private-network']) res.setHeader('Access-Control-Allow-Private-Network', 'true');
       }
       if (req.method === 'OPTIONS') { res.writeHead(foreign && isApp(req, origin) ? 204 : 403).end(); return; }
-      if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/s/')) { await this.serveApp(req, res, url.pathname); return; }
+      if (!url.pathname.startsWith('/api/') && !GUEST_PATH.test(url.pathname)) { await this.serveApp(req, res, url.pathname); return; }
       if (foreign && !isApp(req, origin)) throw forbidden('Anfragen von fremden Webseiten sind gesperrt');
       await this.api(req, res, url, secure);
     } catch (e) {
@@ -82,7 +84,7 @@ export class Router {
     if (!this.cfg.home && HOME_PATH.test(url.pathname)) throw new HttpError(404, 'Geräte gibt es nur in Nido Home');
     if (!this.cfg.storage && STORAGE_PATH.test(url.pathname)) {
       if (method !== 'GET' && req.headers['x-nido'] !== '1') throw forbidden('Anfrage ohne Nido-Kennung');
-      if (url.pathname.startsWith('/s/')) { await this.link.forward(req, res, url, null, isRemote(req)); return; }
+      if (GUEST_PATH.test(url.pathname)) { await this.link.forward(req, res, url, null, isRemote(req)); return; }
       const s = this.session(req, url, secure, method === 'GET' && MEDIA_PATH.test(url.pathname));
       if (!s) throw new HttpError(401, 'Bitte anmelden');
       await this.link.forward(req, res, url, s.user, isRemote(req)); return;

@@ -19,6 +19,7 @@ import { Live } from './api/live.ts';
 import { announce, lanAddresses } from './network/mdns.ts';
 import { Media } from './storage/media.ts';
 import { Mirror } from './storage/mirror.ts';
+import { PhotoLinks } from './storage/links.ts';
 import { Photos } from './storage/photos.ts';
 import { Storage } from './storage/storage.ts';
 import { Direct } from './network/direct.ts';
@@ -60,7 +61,8 @@ export async function startNido(over: Partial<Config> = {}) {
   })());
   // Docker und Nido OS starten den Dienst nach dem Beenden von selbst neu
   const restart = () => { void stop().then(() => process.exit(0)); };
-  routes(router, { cfg, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, direct, restart });
+  const links = new PhotoLinks(db, auth, photos);
+  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, direct, restart });
 
   const http = createServer((q, s) => void router.handle(q, s));
   // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten
@@ -82,7 +84,7 @@ export async function startNido(over: Partial<Config> = {}) {
     await tailnet.remind().catch(() => {}); await direct.look().catch(() => {});
     try { if (auth.setupDone) { hub.flush(); backups.create(false, hub.settings().backupPath); } } catch (e) { hub.notify('warn', errText(e)); }
     db.run('DELETE FROM audit WHERE at < ?', Date.now() - 180 * 86400000);
-    db.run('DELETE FROM shares WHERE expires < ?', Date.now());
+    db.run('DELETE FROM shares WHERE expires < ?', Date.now()); links.clean();
     db.run('DELETE FROM notifications WHERE at < ?', Date.now() - 30 * 86400000);
     if (!cfg.storage) return;
     await storage.purgeOld().catch(() => {}); await photos.purgeOld();

@@ -6,7 +6,7 @@ import { HttpError, Throttle, bad, forbidden, notFound, secret, sha, uid } from 
 
 const kdf = promisify(scrypt) as (p: string, s: Buffer, n: number) => Promise<Buffer>;
 export async function hashSecret(p: string) { const s = randomBytes(16); return `${s.toString('hex')}:${(await kdf(p, s, 32)).toString('hex')}`; }
-async function verify(p: string, stored: string | null) {
+export async function verify(p: string, stored: string | null) {
   const [s, h] = (stored || `${'00'.repeat(16)}:${'00'.repeat(32)}`).split(':');
   const ok = timingSafeEqual(await kdf(p, Buffer.from(s, 'hex'), 32), Buffer.from(h, 'hex'));
   return ok && stored !== null;
@@ -79,7 +79,7 @@ export class Auth {
   }
   private rename(from: string, to: string) {
     this.db.run('UPDATE users SET id = ? WHERE id = ?', to, from);
-    for (const [t, c] of [['sessions', 'user_id'], ['photos', 'owner'], ['photo_purged', 'owner'], ['favorites', 'user_id'], ['albums', 'owner'], ['file_trash', 'user_id'], ['shares', 'user_id'], ['progress', 'user_id']]) this.db.run(`UPDATE ${t} SET ${c} = ? WHERE ${c} = ?`, to, from);
+    for (const [t, c] of [['sessions', 'user_id'], ['photos', 'owner'], ['photo_purged', 'owner'], ['favorites', 'user_id'], ['albums', 'owner'], ['file_trash', 'user_id'], ['shares', 'user_id'], ['photo_links', 'user_id'], ['progress', 'user_id']]) this.db.run(`UPDATE ${t} SET ${c} = ? WHERE ${c} = ?`, to, from);
     this.db.run('UPDATE albums SET shared = replace(shared, ?, ?)', JSON.stringify(from), JSON.stringify(to));
     this.db.run("UPDATE objects SET data = replace(data, ?, ?) WHERE kind = 'storage'", JSON.stringify(from), JSON.stringify(to));
     this.db.run('UPDATE kv SET key = ? WHERE key = ?', `folder:${to}`, `folder:${from}`);

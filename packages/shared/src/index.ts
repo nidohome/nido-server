@@ -272,6 +272,9 @@ export interface PhotoBackup {
   choices: Array<{ id: string; name: string }>;
 }
 
+/** Link auf Fotos oder ein Album für Leute ohne Konto. `expires` 0 = läuft nicht ab, `local` = geht nur im eigenen Netz */
+export interface PhotoLink { id: string; name: string; albumId?: string; count: number; password: boolean; download: boolean; expires: number; created: number; views: number; url: string; local: boolean }
+
 export interface Album { id: string; name: string; ownerId: string; ownerName: string; sharedWith: string[]; count: number; coverId?: string; updatedAt: number }
 
 export interface MediaItem {

@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import QRCode from 'qrcode';
 import type { PhotoBackupConfig, AuditEntry, DeviceCommand, DiscoveredDevice, HomeInfo, HomeSettings, NidoUser, Role, StorageSource } from '@nido/shared';
 import { PROTOCOL_VERSION } from '@nido/shared';
@@ -17,17 +17,18 @@ import type { Direct } from '../network/direct.ts';
 import type { Tailnet } from '../network/tailnet.ts';
 import type { Takeout } from '../storage/takeout.ts';
 import { PARTS, type PartKind, type Photos } from '../storage/photos.ts';
-import { type Storage, sendFile } from '../storage/storage.ts';
-import { HttpError, bad, forbidden, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
+import type { PhotoLinks } from '../storage/links.ts';
+import { type Storage, sendFile, sendStatic } from '../storage/storage.ts';
+import { HttpError, bad, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; direct: Direct; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; direct: Direct; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
-  const { cfg, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, direct } = s, { auth, plugins } = hub;
+  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, direct } = s, { auth, plugins } = hub;
 
   const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
     const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
@@ -292,6 +293,38 @@ export function routes(r: Router, s: Services) {
   });
   r.add('member', 'DELETE /api/shares/:id', (c) => storage.unshare(c.who.user, c.params[0]));
   r.add('open', 'GET /s/:token', async (c) => { const f = storage.openShare(c.params[0]); await sendFile(c.req, c.res, f.full, { name: f.name, download: c.q('dl') === '1' }); });
+
+  // ---- Links für Leute ohne Konto ----
+  /** Adresse, unter der Gäste den Link öffnen. Wer gerade über „localhost“ oder ein VPN arbeitet, braucht trotzdem eine Adresse, die bei anderen geht. */
+  const withUrl = (c: Ctx, l: ReturnType<PhotoLinks['list']>[number]) => {
+    const { token, ...rest } = l, host = (c.req.headers.host || '').toLowerCase(), name = host.replace(/:\d+$/, ''), open = /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(name) && !/\.(local|localhost|home|lan|fritz\.box|ts\.net)$|^fritz\.box$/.test(name);
+    if (open) return { ...rest, url: `${c.secure || c.req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}/l/${token}`, local: false };
+    const ip = /^\d+(\.\d+){3}$/.test(name) && isLocalIp(name) && !name.startsWith('127.') ? name : lanAddresses()[0] || `${cfg.host}.local`;
+    return { ...rest, url: `http://${ip}:${cfg.port}/l/${token}`, local: true };
+  };
+  r.add('member', 'GET /api/photos/links', (c) => links.list(c.who.user).map((l) => withUrl(c, l)));
+  r.add('member', 'POST /api/photos/links', async (c) => {
+    const b = await c.json(), ids = b.ids === undefined ? undefined : b.ids;
+    if (Array.isArray(ids) && ids.length > 500) throw bad('Für mehr als 500 Fotos lege bitte ein Album an und teile das');
+    const l = await links.create(c.who.user, { name: str(b.name, 'Name', 80), album: optStr(b.albumId, 'Album', 60), ids: ids === undefined ? undefined : strList(ids, 'Auswahl'),
+      password: b.password === undefined || b.password === '' ? undefined : str(b.password, 'Passwort', 200, 4), hours: num(b.hours, 'Dauer', 0, 24 * 366), download: bool(b.download, 'Herunterladen') });
+    hub.audit(c.who, 'Foto-Link erstellt', l.name); return withUrl(c, l);
+  });
+  r.add('member', 'DELETE /api/photos/links/:id', (c) => links.remove(c.who.user, c.params[0]));
+  const page = (c: Ctx, file: string) => {
+    c.res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"); c.res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return sendStatic(c.req, c.res, join(import.meta.dirname, '../guest', file), false);
+  };
+  r.add('open', 'GET /l/-/:file', (c) => { if (c.params[0] !== 'guest.js' && c.params[0] !== 'guest.css') throw notFound(); return page(c, c.params[0]); });
+  r.add('open', 'GET /l/:token', (c) => page(c, 'index.html'));
+  r.add('open', 'GET /l/:token/info', (c) => links.view(c.params[0], c.q('k')));
+  r.add('open', 'POST /l/:token/open', async (c) => links.open(c.params[0], str((await c.json(2000)).password, 'Passwort', 200), c.ip));
+  r.add('open', 'GET /l/:token/p/:id/:size', async (c) => {
+    const [token, id, size] = c.params, k = c.q('k');
+    if (size === 'thumb' || size === 'preview') { await sendFile(c.req, c.res, links.image(token, k, id, size === 'preview'), { cache: 'private, max-age=3600' }); return; }
+    if (size !== 'file') throw notFound();
+    const f = links.file(token, k, id, c.q('dl') === '1'); await sendFile(c.req, c.res, f.full, { name: f.name, download: c.q('dl') === '1', cache: 'private, no-store' });
+  });
 
   // ---- Nido Photos ----
   const ids = (b: Record<string, unknown>) => strList(b.ids, 'Auswahl');

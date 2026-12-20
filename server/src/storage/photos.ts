@@ -158,7 +158,7 @@ export class Photos {
 
   // ---- Wer darf was sehen ----
   /** Eigene Fotos, freigegebene Ordner und geteilte Alben. Private Fotos anderer sieht auch der Admin nicht. */
-  private visible(u: NidoUser) {
+  visible(u: NidoUser) {
     if (u.role !== 'admin' && u.role !== 'member') return { sql: '0', p: [] as string[] };
     const src = this.st.sources().filter((s) => this.st.canUse(u, s)).map((s) => s.id);
     return { sql: `(p.owner = ? OR (p.owner = '' AND p.source IN (${src.map(() => '?').join(',') || "''"})))`, p: [u.id, ...src] };
