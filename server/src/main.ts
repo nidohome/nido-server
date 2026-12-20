@@ -20,7 +20,7 @@ import { announce, lanAddresses } from './network/mdns.ts';
 import { Media } from './storage/media.ts';
 import { Photos } from './storage/photos.ts';
 import { Storage } from './storage/storage.ts';
-import { errText } from './core/util.ts';
+import { errText, uid } from './core/util.ts';
 
 async function certificate(cfg: Config) {
   const dir = join(cfg.dataDir, 'tls'), k = join(dir, 'key.pem'), c = join(dir, 'cert.pem');
@@ -37,8 +37,9 @@ const listen = (s: Server, port: number) => new Promise<number>((ok, fail) => { 
 
 export async function startNido(over: Partial<Config> = {}) {
   const cfg = loadConfig(over);
-  applyRestore(cfg.dataDir);
-  const db = new Db(cfg.dataDir), auth = new Auth(db), hub = new Hub(cfg, db, auth), auto = new Automations(hub);
+  const restored = applyRestore(cfg.dataDir), db = new Db(cfg.dataDir), auth = new Auth(db), hub = new Hub(cfg, db, auth), auto = new Automations(hub);
+  // Nach dem Zurückspielen fehlt, was danach dazukam. Für die Apps darf das nicht wie „gelöscht“ aussehen.
+  if (restored) db.set('photos.epoch', uid());
   const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub);
   // Der Server bringt nur die Verwaltung mit. Die anderen Web-Apps gibt es nur, wenn NIDO_WEB auf sie zeigt.
   const web = [...['photos', 'files', 'media', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: join(cfg.webDir, n) })), ...(cfg.home ? [{ prefix: '/', dir: join(cfg.webDir, 'dashboard') }] : [])]

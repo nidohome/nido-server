@@ -34,6 +34,12 @@ export class Db {
       CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, source TEXT NOT NULL, rel TEXT NOT NULL, data TEXT NOT NULL, UNIQUE (source, rel));
       CREATE TABLE IF NOT EXISTS progress (user_id TEXT NOT NULL, media_id TEXT NOT NULL, sec REAL NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, media_id));
     `);
+    // Später dazugekommene Spalten
+    this.column('albums', 'mode', "TEXT NOT NULL DEFAULT 'keep'");
+    this.column('albums', 'cover', 'TEXT');
+  }
+  private column(table: string, name: string, type: string) {
+    if (!this.all<{ name: string }>(`PRAGMA table_info(${table})`).some((c) => c.name === name)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
   all<T>(q: string, ...p: Param[]): T[] { return this.sql.prepare(q).all(...p) as T[]; }
   one<T>(q: string, ...p: Param[]): T | undefined { return this.sql.prepare(q).get(...p) as T | undefined; }

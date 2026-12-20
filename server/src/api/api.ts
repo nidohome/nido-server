@@ -19,6 +19,7 @@ import { HttpError, bad, forbidden, notFound, num, obj, oneOf, optStr, str, strL
 export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; media: Media; connect: Connect; backups: Backups; link: Link; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
+const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
@@ -274,6 +275,17 @@ export function routes(r: Router, s: Services) {
   r.add('member', 'POST /api/photos/have', async (c) => {
     const b = await c.json();
     return { have: photos.have(c.who.user, strList(b.hashes, 'Prüfsummen')), parts: b.parts === undefined ? [] : photos.haveParts(c.who.user, strList(b.parts, 'Teile')) };
+  });
+  /** Alben und Favoriten mit einer App abgleichen */
+  r.add('member', 'GET /api/photos/sync', (c) => photos.syncState(c.who.user));
+  r.add('member', 'POST /api/photos/sync', async (c) => {
+    const b = await c.json(40e6), f = obj(b.favorites);
+    if (!Array.isArray(b.albums) || b.albums.length > 5000) throw bad('Alben ist ungültig');
+    const albums = b.albums.map((x: unknown) => {
+      const a = obj(x);
+      return { id: optStr(a.id, 'Album', 60), key: str(a.key, 'Schlüssel', 60), name: optStr(a.name, 'Name', 80), mode: a.mode === undefined ? undefined : oneOf(a.mode, ['keep', 'move'] as const, 'Art'), cover: a.cover === undefined ? undefined : a.cover === '' ? '' : hashList([a.cover])[0], add: hashList(a.add), remove: hashList(a.remove) };
+    });
+    return photos.syncApply(c.who.user, { epoch: str(b.epoch, 'Stand', 60), favorites: { add: hashList(f.add), remove: hashList(f.remove) }, albums, deleted: strList(b.deleted, 'Gelöscht') });
   });
   /** Was zu einem Foto gehört: Video eines Live Photos, RAW, bearbeitete Fassung */
   r.add('member', 'PUT /api/photos/parts/:kind', (c) => photos.uploadPart(c.who.user, oneOf(c.params[0], PARTS, 'Art'), c.q('of'), c.q('name'), c.req));

@@ -20,7 +20,10 @@ interface Row { id: string; source: string; rel: string; name: string; kind: 'ph
 export const PARTS = ['live', 'raw', 'edited'] as const;
 export type PartKind = (typeof PARTS)[number];
 interface PartRow { photo_id: string; kind: PartKind; source: string; rel: string; hash: string; size: number }
-interface AlbumRow { id: string; name: string; owner: string; shared: string; updated: number }
+interface AlbumRow { id: string; name: string; owner: string; shared: string; updated: number; mode: 'keep' | 'move'; cover: string | null }
+/** Änderungen einer App an eigenen Alben und Favoriten. Fotos stehen darin immer mit ihrer Prüfsumme. */
+export interface AlbumChange { id?: string; key: string; name?: string; mode?: 'keep' | 'move'; /** leer = automatisch */ cover?: string; add: string[]; remove: string[] }
+export interface SyncChange { epoch: string; favorites: { add: string[]; remove: string[] }; albums: AlbumChange[]; deleted: string[] }
 
 sharp.cache({ memory: 48 }); sharp.concurrency(2);
 
@@ -284,11 +287,12 @@ export class Photos {
     return a;
   }
   albums(u: NidoUser): Album[] {
-    return this.db.all<AlbumRow & { n: number; cover: string | null; oname: string | null }>(`SELECT a.*, (SELECT name FROM users WHERE id = a.owner) oname,
+    return this.db.all<AlbumRow & { n: number; auto: string | null; oname: string | null }>(`SELECT a.*, (SELECT name FROM users WHERE id = a.owner) oname,
       (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL) n,
-      (SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL AND p.thumb = 1 ORDER BY p.taken DESC LIMIT 1) cover
+      coalesce((SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL AND p.thumb = 1 AND p.id = a.cover),
+        (SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL AND p.thumb = 1 ORDER BY p.taken DESC LIMIT 1)) auto
       FROM albums a WHERE a.owner = ? OR EXISTS (SELECT 1 FROM json_each(a.shared) WHERE value = ?) ORDER BY a.updated DESC`, u.id, u.id)
-      .map((a) => ({ id: a.id, name: a.name, ownerId: a.owner, ownerName: a.oname || '', sharedWith: JSON.parse(a.shared), count: a.n, coverId: a.cover ?? undefined, updatedAt: a.updated }));
+      .map((a) => ({ id: a.id, name: a.name, ownerId: a.owner, ownerName: a.oname || '', sharedWith: JSON.parse(a.shared), count: a.n, coverId: a.auto ?? undefined, updatedAt: a.updated }));
   }
   createAlbum(u: NidoUser, name: string) {
     const id = uid();
@@ -317,6 +321,49 @@ export class Photos {
     }
     this.db.run('UPDATE albums SET updated = ? WHERE id = ?', Date.now(), id);
     this.hub.emit({ type: 'changed', what: 'albums' });
+  }
+  // ---- Abgleich mit einer App ----
+  /** Ändert sich nur, wenn eine Sicherung eingespielt wurde. Dann vergleicht eine App von vorn, statt Fehlendes zu löschen. */
+  private get epoch() { let e = this.db.get('photos.epoch', ''); if (!e) { e = uid(); this.db.set('photos.epoch', e); } return e; }
+  /** Eigene Alben und Favoriten. Nur eigene Fotos, denn nur die kennt die App an ihrer Prüfsumme. */
+  syncState(u: NidoUser) {
+    const mine = 'p.owner = ? AND p.hash IS NOT NULL', photos = new Map<string, string[]>();
+    for (const r of this.db.all<{ album_id: string; hash: string }>(`SELECT DISTINCT ap.album_id, p.hash FROM album_photos ap JOIN albums a ON a.id = ap.album_id JOIN photos p ON p.id = ap.photo_id WHERE a.owner = ? AND ${mine}`, u.id, u.id)) {
+      const l = photos.get(r.album_id); if (l) l.push(r.hash); else photos.set(r.album_id, [r.hash]);
+    }
+    return {
+      epoch: this.epoch,
+      favorites: this.db.all<{ hash: string }>(`SELECT DISTINCT p.hash FROM favorites f JOIN photos p ON p.id = f.photo_id WHERE f.user_id = ? AND ${mine}`, u.id, u.id).map((r) => r.hash),
+      albums: this.db.all<AlbumRow & { chash: string | null }>('SELECT a.*, (SELECT hash FROM photos WHERE id = a.cover AND owner = a.owner) chash FROM albums a WHERE a.owner = ? ORDER BY a.rowid', u.id)
+        .map((a) => ({ id: a.id, name: a.name, mode: a.mode, cover: a.chash ?? '', photos: photos.get(a.id) || [] }))
+    };
+  }
+  /** Übernimmt Änderungen einer App. `missing` sind Fotos, die es hier nicht (mehr) gibt. */
+  syncApply(u: NidoUser, c: SyncChange) {
+    if (c.epoch !== this.epoch) throw new HttpError(409, 'Der Server hat eine Sicherung eingespielt');
+    const missing = new Set<string>(), ids: Record<string, string> = {};
+    const of = (h: string) => { const l = this.db.all<{ id: string }>('SELECT id FROM photos WHERE hash = ? AND owner = ?', h, u.id).map((r) => r.id); if (!l.length) missing.add(h); return l; };
+    this.db.tx(() => {
+      for (const h of c.favorites.add) for (const id of of(h).slice(0, 1)) this.db.run('INSERT OR IGNORE INTO favorites VALUES (?,?)', u.id, id);
+      for (const h of c.favorites.remove) for (const id of of(h)) this.db.run('DELETE FROM favorites WHERE user_id = ? AND photo_id = ?', u.id, id);
+      for (const a of c.albums) {
+        let id = a.id;
+        // Inzwischen woanders gelöscht: nicht wieder anlegen, das klärt der nächste Abgleich
+        if (id && this.db.one<AlbumRow>('SELECT * FROM albums WHERE id = ?', id)?.owner !== u.id) continue;
+        if (!id) { id = uid(); this.db.run('INSERT INTO albums (id, name, owner, updated) VALUES (?,?,?,?)', id, a.name || 'Album', u.id, Date.now()); }
+        ids[a.key] = id;
+        if (a.name) this.db.run('UPDATE albums SET name = ? WHERE id = ?', a.name, id);
+        if (a.mode) this.db.run('UPDATE albums SET mode = ? WHERE id = ?', a.mode, id);
+        if (a.cover !== undefined) this.db.run('UPDATE albums SET cover = ? WHERE id = ?', a.cover ? of(a.cover)[0] ?? null : null, id);
+        for (const h of a.add) for (const p of of(h).slice(0, 1)) this.db.run('INSERT OR IGNORE INTO album_photos VALUES (?,?)', id, p);
+        for (const h of a.remove) for (const p of of(h)) this.db.run('DELETE FROM album_photos WHERE album_id = ? AND photo_id = ?', id, p);
+        this.db.run('UPDATE albums SET updated = ? WHERE id = ?', Date.now(), id);
+      }
+      for (const id of c.deleted) this.db.run('DELETE FROM albums WHERE id = ? AND owner = ?', id, u.id);
+    });
+    if (c.albums.length || c.deleted.length) this.hub.emit({ type: 'changed', what: 'albums' });
+    if (c.favorites.add.length || c.favorites.remove.length) this.changed();
+    return { albums: ids, missing: [...missing] };
   }
   deleteAlbum(u: NidoUser, id: string) {
     if (this.album(u, id).owner !== u.id) throw forbidden('Das darf nur, wem das Album gehört');

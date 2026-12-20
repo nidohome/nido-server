@@ -30,9 +30,10 @@ export class Backups {
 }
 export function applyRestore(dataDir: string) {
   const r = join(dataDir, 'restore.db'), db = join(dataDir, 'nido.db');
-  if (!existsSync(r)) return;
+  if (!existsSync(r)) return false;
   if (existsSync(db)) renameSync(db, join(dataDir, `nido-vor-ruecksicherung-${Date.now()}.db`));
   for (const x of ['-wal', '-shm']) rmSync(db + x, { force: true });
   renameSync(r, db);
   console.log('Sicherung eingespielt.');
+  return true;
 }

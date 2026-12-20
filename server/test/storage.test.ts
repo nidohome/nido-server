@@ -88,6 +88,25 @@ test('Live Photo, RAW und bearbeitete Fassung gehören zu einem Foto', async () 
   const solo = await ben.ok('PUT', '/api/photos?name=2025-06-01.dng', new Uint8Array(raw)); assert.equal((await ben.ok('GET', '/api/photos')).find((p: any) => p.id === solo.id).width, 1200, 'größte Vorschau aus der RAW-Datei');
   await ben.ok('POST', '/api/photos/trash', { ids: [id, solo.id, twins[0].id], on: true }); await ben.ok('POST', '/api/photos/purge', { ids: [id, solo.id, twins[0].id] }); assert.equal(readdirSync(dir).length, 0);
 });
+test('Alben und Favoriten mit einer App abgleichen', async () => {
+  const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex'), none = { add: [], remove: [] };
+  const bytes = await Promise.all(['#010203', '#040506', '#070809'].map(async (c) => new Uint8Array(await jpg(c, '2023:01:01 10:00:00')))), h = bytes.map(sha);
+  const ids = []; for (const [i, b] of bytes.entries()) ids.push((await ben.ok('PUT', `/api/photos?name=S${i}.jpg`, b)).id);
+  const { epoch } = await ben.ok('GET', '/api/photos/sync'), gone = 'f'.repeat(64);
+  const send = (b: object) => ben.ok('POST', '/api/photos/sync', { epoch, favorites: none, albums: [], deleted: [], ...b }), album = async (id: string) => (await ben.ok('GET', '/api/photos/sync')).albums.find((a: any) => a.id === id);
+  const r = await send({ favorites: { add: [h[0]], remove: [] }, albums: [{ key: 'A', name: 'Rom', mode: 'move', cover: h[1], add: [h[0], h[1], gone], remove: [] }] });
+  assert.deepEqual(r.missing, [gone]); const id = r.albums.A, x = await album(id);
+  assert.deepEqual([x.name, x.mode, x.cover, x.photos.sort()], ['Rom', 'move', h[1], [h[0], h[1]].sort()]); assert.deepEqual((await ben.ok('GET', '/api/photos/sync')).favorites, [h[0]]);
+  assert.equal((await ben.ok('GET', '/api/albums')).find((a: any) => a.id === id).coverId, ids[1], 'Titelbild gilt auch im Browser');
+  // Im Browser geändert, kommt beim nächsten Abgleich an
+  await ben.ok('PATCH', `/api/albums/${id}`, { name: 'Rom 2023', add: [ids[2]] }); assert.equal((await album(id)).name, 'Rom 2023'); assert.equal((await album(id)).photos.length, 3);
+  await send({ favorites: { add: [], remove: [h[0]] }, albums: [{ key: 'A', id, cover: '', add: [], remove: [h[0]] }] }); assert.equal((await album(id)).photos.length, 2); assert.equal((await album(id)).cover, '');
+  // Niemand kommt an fremde Alben
+  const other = await admin.ok('POST', '/api/photos/sync', { epoch, favorites: none, albums: [{ key: 'A', id, name: 'Meins', add: [], remove: h }], deleted: [id] }); assert.deepEqual(other.albums, {}); assert.equal((await album(id)).name, 'Rom 2023'); assert.ok(!(await admin.ok('GET', '/api/photos/sync')).albums.some((a: any) => a.id === id));
+  assert.equal((await ben.req('POST', '/api/photos/sync', { epoch: 'alt', favorites: none, albums: [], deleted: [id] })).status, 409); assert.equal((await ben.req('POST', '/api/photos/sync', { epoch, favorites: { add: ['x'], remove: [] }, albums: [], deleted: [] })).status, 400);
+  await send({ deleted: [id] }); assert.equal(await album(id), undefined);
+  await ben.ok('POST', '/api/photos/trash', { ids, on: true }); await ben.ok('POST', '/api/photos/purge', { ids });
+});
 test('Media erkennt Serien und merkt sich die Stelle', async () => {
   await ben.ok('POST', '/api/media/scan', {}); const m = (await ben.ok('GET', '/api/media')).find((x: any) => x.kind === 'episode'); assert.equal(m.group, 'Dark'); assert.equal(m.episode, 2); assert.equal(m.title, 'Lügen');
   await ben.ok('POST', `/api/media/${m.id}/progress`, { sec: 42 }); assert.equal((await ben.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 42); assert.equal((await admin.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 0);
@@ -107,6 +126,7 @@ test('Nido Connect: Schlüssel und Konfiguration', async () => {
 });
 test('Sicherung anlegen und einspielen', async () => {
   await admin.ok('POST', '/api/rooms', { name: 'Vorher' }); const { name } = await admin.ok('POST', '/api/backups', {}); await admin.ok('POST', '/api/rooms', { name: 'Nachher' });
-  s.backups.restore(name); await s.stop(); const n = await server(s.dir); Object.assign(s, n);
+  const before = (await admin.ok('GET', '/api/photos/sync')).epoch; s.backups.restore(name); await s.stop(); const n = await server(s.dir); Object.assign(s, n);
   const a = await new App(s.base).login('Anna', 'sehr-geheim-1'); assert.deepEqual((await a.ok('GET', '/api/snapshot')).rooms.map((r: any) => r.name), ['Vorher']);
+  assert.notEqual((await a.ok('GET', '/api/photos/sync')).epoch, before, 'Apps vergleichen danach von vorn');
 });

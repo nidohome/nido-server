@@ -4,6 +4,12 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Alben und Favoriten mit Apps abgleichen
+
+- `GET` und `POST /api/photos/sync`: Eine App holt ihre Alben und Favoriten und schickt nur, was sich geändert hat. Fotos stehen darin mit ihrer Prüfsumme, so erkennt sie auch eine frisch installierte App (`server/src/storage/photos.ts`, `server/src/api/api.ts`).
+- Alben haben eine Art (in der Mediathek behalten oder ins Album verschieben) und ein festes Titelbild. Das Titelbild gilt auch im Browser (`server/src/core/db.ts`).
+- Nach dem Einspielen einer Sicherung vergleichen die Apps von vorn. Was in der Sicherung fehlt, wird so ergänzt statt gelöscht (`server/src/core/backup.ts`, `server/src/main.ts`).
+
 ## 2026-12-20 · Fotos: Live Photos, RAW und bearbeitete Fassungen
 
 - **Teile eines Fotos:** Das Video eines Live Photos, die RAW-Datei zum JPEG und die bearbeitete Fassung liegen neben ihrem Foto und zählen nicht als eigene Fotos. Zu sehen ist die bearbeitete Fassung, das Original bleibt erhalten. Endgültig löschen entfernt alles zusammen (`PUT /api/photos/parts/:kind`, `server/src/storage/photos.ts`, Tabelle `photo_parts` in `server/src/core/db.ts`).
