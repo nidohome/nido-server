@@ -1,3 +1,4 @@
+import { X509Certificate } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { createServer as createTls } from 'node:https';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -62,9 +63,10 @@ export async function startNido(over: Partial<Config> = {}) {
   live.attach(http); servers.push(http);
   cfg.port = await listen(http, cfg.port);
   if (cfg.httpsPort > 0) try {
-    const tls = createTls(await certificate(cfg), (q, s) => void router.handle(q, s)) as unknown as Server;
+    const pair = await certificate(cfg), tls = createTls(pair, (q, s) => void router.handle(q, s)) as unknown as Server;
     tls.requestTimeout = 0; live.attach(tls); servers.push(tls);
     cfg.httpsPort = await listen(tls, cfg.httpsPort);
+    cfg.certId = new X509Certificate(pair.cert).fingerprint256.replaceAll(':', '').toLowerCase();
   } catch (e) { console.warn('HTTPS nicht verfügbar:', errText(e)); }
 
   const quiet = cfg.mdns ? announce(cfg.port, cfg.host, () => hub.settings().homeName) : null;

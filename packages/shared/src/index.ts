@@ -198,6 +198,8 @@ export interface Photo {
   ownerId: string;
   hasThumb: boolean;
   deletedAt?: number;
+  /** Was noch dazugehört: Video eines Live Photos, RAW-Datei, bearbeitete Fassung */
+  parts?: Array<'live' | 'raw' | 'edited'>;
 }
 export interface Album { id: string; name: string; ownerId: string; ownerName: string; sharedWith: string[]; count: number; coverId?: string; updatedAt: number }
 

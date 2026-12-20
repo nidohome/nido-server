@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -64,6 +65,28 @@ test('Phase 3: Fotos landen sortiert auf dem Speicher, doppelte nicht', async ()
   assert.equal((await ben.req('POST', '/api/photos/trash', { ids: [l[1].id], on: true })).status, 403, 'NAS nur lesen');
   await ben.ok('POST', '/api/photos/trash', { ids: [up.id], on: true }); assert.equal((await ben.ok('GET', '/api/photos')).length, 1); assert.equal((await ben.ok('GET', '/api/photos?trash=1')).length, 1);
   await ben.ok('POST', '/api/photos/purge', { ids: [up.id] }); assert.ok(!existsSync(join(s.dir, 'speicher/Nido/Ben/2026/12/IMG_1.jpg')));
+});
+test('Live Photo, RAW und bearbeitete Fassung gehören zu einem Foto', async () => {
+  const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex'), dir = join(s.dir, 'speicher/Nido/Ben/2025/05');
+  const a = await jpg('#118844', '2025:05:01 10:00:00'), mov = new Uint8Array(5000).fill(3), big = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#ff0000' } }).jpeg().toBuffer();
+  const raw = Buffer.concat([Buffer.from('II*\0Rohdaten'), await jpg('#000000'), Buffer.alloc(99, 1), big, Buffer.alloc(50, 2)]);
+  const part = (k: string, name: string, b: Uint8Array, of = sha(a)) => ben.req('PUT', `/api/photos/parts/${k}?of=${of}&name=${E(name)}`, b);
+  assert.equal((await part('live', 'IMG_9.MOV', mov)).status, 409, 'Foto fehlt noch');
+  const { id } = await ben.ok('PUT', '/api/photos?name=IMG_9.JPG', new Uint8Array(a));
+  for (const [k, n, b] of [['live', 'IMG_9.MOV', mov], ['raw', 'IMG_9.DNG', new Uint8Array(raw)], ['edited', 'FullSizeRender.jpg', new Uint8Array(big)]] as const) assert.equal((await part(k, n, b)).status, 200, k);
+  assert.equal((await part('raw', 'x.exe', mov)).status, 400); assert.equal((await part('quatsch', 'x.mov', mov)).status, 400);
+  assert.equal((await part('live', 'IMG_9.MOV', mov)).data.duplicate, true);
+  assert.deepEqual(readdirSync(dir).sort(), ['IMG_9 (bearbeitet).jpg', 'IMG_9.JPG', 'IMG_9.dng', 'IMG_9.mov']);
+  await ben.ok('POST', '/api/photos/scan', {}); await s.photos.scan();
+  const l = (await ben.ok('GET', '/api/photos')).filter((p: any) => new Date(p.takenAt).getFullYear() === 2025); assert.equal(l.length, 1, 'Teile sind keine eigenen Fotos');
+  assert.deepEqual([...l[0].parts].sort(), ['edited', 'live', 'raw']); assert.equal(l[0].width, 1200, 'Vorschau zeigt die bearbeitete Fassung');
+  assert.equal((await ben.req('GET', `/api/photos/${id}/live`)).status, 200); assert.equal((await admin.req('GET', `/api/photos/${id}/live`)).status, 404);
+  const key = `live:${sha(a)}:${sha(mov)}`; assert.deepEqual((await ben.ok('POST', '/api/photos/have', { hashes: [sha(a)], parts: [key, `raw:${sha(a)}:0`] })), { have: [sha(a)], parts: [key] });
+  assert.deepEqual((await admin.ok('POST', '/api/photos/have', { hashes: [sha(a)], parts: [key] })), { have: [], parts: [] });
+  const again = await jpg('#0000ff'); await part('edited', 'neu.jpg', new Uint8Array(again)); assert.deepEqual(readFileSync(join(dir, readdirSync(dir).find((n) => n.includes('bearbeitet'))!)), again); assert.equal(readdirSync(dir).length, 4, 'alte Fassung ersetzt');
+  const twin = new Uint8Array(await jpg('#abcdef', '2025:05:02 10:00:00')), twins = await Promise.all([1, 2, 3, 4].map((n) => ben.ok('PUT', `/api/photos?name=Z${n}.jpg`, twin))); assert.equal(new Set(twins.map((t) => t.id)).size, 1, 'gleichzeitig hochgeladen, einmal abgelegt');
+  const solo = await ben.ok('PUT', '/api/photos?name=2025-06-01.dng', new Uint8Array(raw)); assert.equal((await ben.ok('GET', '/api/photos')).find((p: any) => p.id === solo.id).width, 1200, 'größte Vorschau aus der RAW-Datei');
+  await ben.ok('POST', '/api/photos/trash', { ids: [id, solo.id, twins[0].id], on: true }); await ben.ok('POST', '/api/photos/purge', { ids: [id, solo.id, twins[0].id] }); assert.equal(readdirSync(dir).length, 0);
 });
 test('Media erkennt Serien und merkt sich die Stelle', async () => {
   await ben.ok('POST', '/api/media/scan', {}); const m = (await ben.ok('GET', '/api/media')).find((x: any) => x.kind === 'episode'); assert.equal(m.group, 'Dark'); assert.equal(m.episode, 2); assert.equal(m.title, 'Lügen');

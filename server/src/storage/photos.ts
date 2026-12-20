@@ -8,11 +8,18 @@ import type { Config } from '../core/config.ts';
 import type { Db } from '../core/db.ts';
 import type { Hub } from '../home/hub.ts';
 import { type Storage, cleanName, freeName } from './storage.ts';
-import { bad, errText, forbidden, notFound, uid } from '../core/util.ts';
+import { HttpError, bad, errText, forbidden, notFound, uid } from '../core/util.ts';
 
-const IMG = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic', '.heif', '.dng']);
-const VID = new Set(['.mp4', '.m4v', '.mov', '.webm']);
-interface Row { id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number }
+/** Rohdaten der Kamera. Die Vorschau kommt aus dem JPEG, das darin steckt. */
+const RAW = new Set(['.dng', '.cr2', '.cr3', '.nef', '.arw', '.raf', '.orf', '.rw2']);
+const IMG = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic', '.heif', '.hif', '.tif', '.tiff', ...RAW]);
+const HEIC = new Set(['.heic', '.heif', '.hif']);
+const VID = new Set(['.mp4', '.m4v', '.mov', '.webm', '.3gp']);
+interface Row { id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number; parts?: string | null }
+/** Gehört zu einem Foto, ist aber keins für sich: Video eines Live Photos, RAW zum JPEG, bearbeitete Fassung */
+export const PARTS = ['live', 'raw', 'edited'] as const;
+export type PartKind = (typeof PARTS)[number];
+interface PartRow { photo_id: string; kind: PartKind; source: string; rel: string; hash: string; size: number }
 interface AlbumRow { id: string; name: string; owner: string; shared: string; updated: number }
 
 sharp.cache({ memory: 48 }); sharp.concurrency(2);
@@ -31,6 +38,7 @@ export class Photos {
       // Ist das NAS aus, bleibt alles wie es ist; die Fotos gelten nicht als gelöscht
       if (!existsSync(s.path)) continue;
       const known = new Map(this.db.all<Row>('SELECT * FROM photos WHERE source = ?', s.id).map((r) => [r.rel, r])), seen = new Set<string>();
+      const parts = new Set(this.db.all<{ rel: string }>('SELECT rel FROM photo_parts WHERE source = ?', s.id).map((r) => r.rel));
       let complete = true;
       const walk = async (dir: string, rel: string, depth: number) => {
         const items = await fs.readdir(dir, { withFileTypes: true }).catch(() => { complete = false; return []; });
@@ -46,6 +54,7 @@ export class Photos {
             if (depth < 20) await walk(join(dir, i.name), r, depth + 1);
             continue;
           }
+          if (parts.has(r)) continue;
           const ext = extname(i.name).toLowerCase();
           if (!i.isFile() || (!IMG.has(ext) && !VID.has(ext))) continue;
           const f = await fs.stat(join(dir, i.name)).catch(() => null);
@@ -96,10 +105,11 @@ export class Photos {
   thumbPath(id: string, big: boolean) { return join(this.thumbs, id.slice(0, 2), `${id}-${big ? 'l' : 's'}.webp`); }
   private async makeThumbs(full: string, ext: string, id: string) {
     let input: string | Buffer = full;
-    if (ext === '.heic' || ext === '.heif') {
+    if (HEIC.has(ext)) {
       const convert = (await import('heic-convert')).default;
       input = Buffer.from(await convert({ buffer: await fs.readFile(full), format: 'JPEG', quality: 0.92 }));
     }
+    if (RAW.has(ext)) input = await embeddedJpeg(full);
     const img = sharp(input, { failOn: 'none', limitInputPixels: 3e8 }).rotate();
     const meta = await sharp(input, { failOn: 'none', limitInputPixels: 3e8 }).metadata();
     await fs.mkdir(join(this.thumbs, id.slice(0, 2)), { recursive: true });
@@ -108,11 +118,11 @@ export class Photos {
       img.clone().resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toFile(this.thumbPath(id, true))
     ]);
     // heic-convert hat schon gedreht; sonst tauschen Hochkant-Bilder Breite und Höhe
-    const turned = typeof input === 'string' && (meta.orientation || 1) >= 5;
+    const turned = !HEIC.has(ext) && (meta.orientation || 1) >= 5;
     return { width: (turned ? meta.height : meta.width) || 0, height: (turned ? meta.width : meta.height) || 0 };
   }
   private async forget(id: string) {
-    this.db.run('DELETE FROM photos WHERE id = ?', id); this.db.run('DELETE FROM favorites WHERE photo_id = ?', id); this.db.run('DELETE FROM album_photos WHERE photo_id = ?', id);
+    this.db.run('DELETE FROM photos WHERE id = ?', id); this.db.run('DELETE FROM photo_parts WHERE photo_id = ?', id); this.db.run('DELETE FROM favorites WHERE photo_id = ?', id); this.db.run('DELETE FROM album_photos WHERE photo_id = ?', id);
     await Promise.all([fs.rm(this.thumbPath(id, false), { force: true }), fs.rm(this.thumbPath(id, true), { force: true })]);
   }
 
@@ -125,7 +135,7 @@ export class Photos {
   }
   private albumOk = `p.id IN (SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id, json_each(a.shared) j WHERE j.value = ? UNION SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE a.owner = ?)`;
   private toPhoto(r: Row): Photo {
-    return { id: r.id, name: r.name, kind: r.kind, takenAt: r.taken, width: r.width, height: r.height, size: r.size, lat: r.lat ?? undefined, lon: r.lon ?? undefined, camera: r.camera ?? undefined, favorite: Boolean(r.fav), ownerId: r.owner, hasThumb: r.thumb === 1, deletedAt: r.deleted ?? undefined };
+    return { id: r.id, name: r.name, kind: r.kind, takenAt: r.taken, width: r.width, height: r.height, size: r.size, lat: r.lat ?? undefined, lon: r.lon ?? undefined, camera: r.camera ?? undefined, favorite: Boolean(r.fav), ownerId: r.owner, hasThumb: r.thumb === 1, deletedAt: r.deleted ?? undefined, parts: r.parts ? (r.parts.split(',') as PartKind[]) : undefined };
   }
   list(u: NidoUser, f: { before?: number; limit?: number; q?: string; favorites?: boolean; album?: string; trash?: boolean; kind?: string }): Photo[] {
     const where: string[] = [], p: Array<string | number> = [u.id];
@@ -142,7 +152,7 @@ export class Photos {
       else { where.push("(p.name LIKE ? ESCAPE '\\' OR p.camera LIKE ? ESCAPE '\\' OR p.rel LIKE ? ESCAPE '\\')"); const l = `%${w.replace(/[%_\\]/g, '\\$&')}%`; p.push(l, l, l); }
     }
     p.push(Math.min(f.limit || 300, 1000));
-    return this.db.all<Row>(`SELECT p.*, fv.photo_id IS NOT NULL fav FROM photos p LEFT JOIN favorites fv ON fv.photo_id = p.id AND fv.user_id = ? WHERE ${where.join(' AND ')} ORDER BY p.taken DESC, p.id LIMIT ?`, ...p).map((r) => this.toPhoto(r));
+    return this.db.all<Row>(`SELECT p.*, fv.photo_id IS NOT NULL fav, (SELECT group_concat(kind) FROM photo_parts WHERE photo_id = p.id) parts FROM photos p LEFT JOIN favorites fv ON fv.photo_id = p.id AND fv.user_id = ? WHERE ${where.join(' AND ')} ORDER BY p.taken DESC, p.id LIMIT ?`, ...p).map((r) => this.toPhoto(r));
   }
   places(u: NidoUser) {
     const v = this.visible(u);
@@ -160,14 +170,66 @@ export class Photos {
     return r;
   }
   file(u: NidoUser, id: string) { const r = this.row(u, id); return { full: join(this.st.source(r.source).path, ...r.rel.split('/')), name: r.name, row: r }; }
+  part(u: NidoUser, id: string, kind: PartKind) {
+    const r = this.row(u, id), x = this.db.one<PartRow>('SELECT * FROM photo_parts WHERE photo_id = ? AND kind = ?', r.id, kind);
+    if (!x) throw notFound('Diese Fassung gibt es nicht');
+    return { full: join(this.st.source(x.source).path, ...x.rel.split('/')), name: basename(x.rel) };
+  }
   thumb(u: NidoUser, id: string, big: boolean) { const r = this.row(u, id); if (!r.thumb) throw notFound('Keine Vorschau'); return this.thumbPath(id, big); }
 
   // ---- Hochladen ----
+  /** Welche Teile schon da sind, als „Art:Prüfsumme des Fotos:Prüfsumme des Teils“. Spart erneutes Hochladen nach einer Neuinstallation. */
+  haveParts(u: NidoUser, keys: string[]) {
+    return keys.filter((k) => { const [kind, of, hash] = k.split(':'); return this.db.one('SELECT 1 FROM photo_parts x JOIN photos p ON p.id = x.photo_id WHERE x.kind = ? AND p.hash = ? AND x.hash = ? AND p.owner = ?', kind, of || '', hash || '', u.id); });
+  }
+  /** Legt einen Teil neben sein Foto. `of` ist die Prüfsumme des Fotos, das vorher hochgeladen sein muss. */
+  async uploadPart(u: NidoUser, kind: PartKind, of: string, name: string, req: IncomingMessage) {
+    const ext = extname(cleanName(name)).toLowerCase();
+    if (!(kind === 'raw' ? RAW.has(ext) : kind === 'live' ? VID.has(ext) : IMG.has(ext) || VID.has(ext))) throw bad('Dieses Dateiformat kennt Nido Photos nicht');
+    const find = () => this.db.one<Row>('SELECT * FROM photos WHERE hash = ? AND owner = ?', of, u.id);
+    const missing = () => new HttpError(409, 'Das Foto dazu fehlt noch');
+    const before = find();
+    if (!before) throw missing();
+    const s = this.st.source(before.source), { tmp, hash, size } = await this.st.receive(req, s);
+    return this.once(`${before.id}:${kind}`, async () => { try {
+      const r = find(), old = r && this.db.one<PartRow>('SELECT * FROM photo_parts WHERE photo_id = ? AND kind = ?', r.id, kind);
+      if (!r) throw missing();
+      if (old?.hash === hash) { await fs.rm(tmp, { force: true }); return { id: r.id, duplicate: true }; }
+      const relDir = r.rel.split('/').slice(0, -1).join('/'), dir = join(s.path, ...relDir.split('/'));
+      const dest = await freeName(dir, `${basename(r.rel, extname(r.rel))}${kind === 'edited' ? ' (bearbeitet)' : ''}${ext}`), rel = `${relDir}/${basename(dest)}`;
+      // Erst eintragen, dann ablegen: Sonst könnte das Einlesen die Datei dazwischen für ein eigenes Foto halten
+      this.db.run('INSERT INTO photo_parts (photo_id, kind, source, rel, hash, size) VALUES (?,?,?,?,?,?) ON CONFLICT (photo_id, kind) DO UPDATE SET source=excluded.source, rel=excluded.rel, hash=excluded.hash, size=excluded.size', r.id, kind, s.id, rel, hash, size);
+      try { await fs.rename(tmp, dest); } catch (e) {
+        if (old) this.db.run('UPDATE photo_parts SET rel = ?, hash = ?, size = ? WHERE photo_id = ? AND kind = ?', old.rel, old.hash, old.size, r.id, kind);
+        else this.db.run('DELETE FROM photo_parts WHERE photo_id = ? AND kind = ?', r.id, kind);
+        throw e;
+      }
+      if (old) await fs.rm(join(s.path, ...old.rel.split('/')), { force: true });
+      // Zu sehen ist immer die bearbeitete Fassung, das Original bleibt daneben liegen
+      if (kind === 'edited' && IMG.has(ext)) try {
+        const d = await this.makeThumbs(dest, ext, r.id);
+        this.db.run('UPDATE photos SET width = ?, height = ?, thumb = 1 WHERE id = ?', d.width, d.height, r.id);
+      } catch (e) { console.warn(`Vorschau ${rel}: ${errText(e)}`); }
+      this.changed();
+      return { id: r.id, duplicate: false, size };
+    } catch (e) { await fs.rm(tmp, { force: true }); throw e; } });
+  }
   have(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.one('SELECT 1 FROM photos WHERE hash = ? AND owner = ?', h, u.id)); }
+  /** Immer nur einer gleichzeitig je Schlüssel. Sonst legen zwei gleiche Uploads im selben Moment dieselbe Datei doppelt ab. */
+  private locks = new Map<string, Promise<unknown>>();
+  private async once<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const mine = (this.locks.get(key) || Promise.resolve()).catch(() => {}).then(work);
+    this.locks.set(key, mine);
+    try { return await mine; } finally { if (this.locks.get(key) === mine) this.locks.delete(key); }
+  }
   async upload(u: NidoUser, name: string, takenAt: number | undefined, req: IncomingMessage) {
     const clean = cleanName(name), ext = extname(clean).toLowerCase();
     if (!IMG.has(ext) && !VID.has(ext)) throw bad('Dieses Dateiformat kennt Nido Photos nicht');
     const s = this.st.primary(), { tmp, hash, size } = await this.st.receive(req, s);
+    return this.once(`${u.id}:${hash}`, () => this.keep(u, s, clean, takenAt, tmp, hash, size));
+  }
+  private async keep(u: NidoUser, s: StorageSource, clean: string, takenAt: number | undefined, tmp: string, hash: string, size: number) {
+    const ext = extname(clean).toLowerCase();
     const dup = this.db.one<{ id: string; deleted: number | null }>('SELECT id, deleted FROM photos WHERE hash = ? AND owner = ?', hash, u.id);
     if (dup) {
       await fs.rm(tmp, { force: true });
@@ -206,7 +268,7 @@ export class Photos {
   private async erase(r: Row) {
     const s = this.st.sources().find((x) => x.id === r.source);
     if (!s || !existsSync(s.path)) throw bad('Der Speicher ist gerade nicht erreichbar');
-    await fs.rm(join(s.path, ...r.rel.split('/')), { force: true });
+    for (const x of [r, ...this.db.all<PartRow>('SELECT * FROM photo_parts WHERE photo_id = ?', r.id)]) await fs.rm(join(s.path, ...x.rel.split('/')), { force: true });
     await this.forget(r.id);
   }
   async purge(u: NidoUser, ids: string[]) {
@@ -262,6 +324,20 @@ export class Photos {
     this.hub.emit({ type: 'changed', what: 'albums' });
   }
 }
+
+/** Größtes JPEG aus einer RAW-Datei. Kameras legen dort eine fertige Vorschau ab. */
+async function embeddedJpeg(full: string): Promise<Buffer> {
+  const all = await fs.readFile(full);
+  let best: { w: number; at: number } | null = null, tries = 0;
+  for (let at = all.indexOf(JPEG); at >= 0 && tries < 40; at = all.indexOf(JPEG, at + 3)) {
+    tries++;
+    const m = await sharp(all.subarray(at), { failOn: 'none' }).metadata().catch(() => null);
+    if (m?.format === 'jpeg' && m.width && (!best || m.width > best.w)) best = { w: m.width, at };
+  }
+  if (!best) throw new Error('keine Vorschau in der RAW-Datei');
+  return all.subarray(best.at);
+}
+const JPEG = Buffer.from([0xff, 0xd8, 0xff]);
 
 const MONTHS = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
 /** IMG_20241224_183012.jpg, 2024-12-24 18.30.12.jpg, PXL_20241224_… */

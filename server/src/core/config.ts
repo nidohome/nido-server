@@ -12,6 +12,8 @@ export interface Config {
   home: boolean;
   /** Nido Speicher: Fotos, Dateien, Medien */
   storage: boolean;
+  /** Prüfsumme des eigenen Zertifikats. Steht im QR-Code, damit eine App genau diesen Server erkennt. */
+  certId?: string;
   /** Name im Heimnetz, ohne „.local“ */
   host: string;
 }

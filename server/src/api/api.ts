@@ -12,7 +12,7 @@ import type { Hub } from '../home/hub.ts';
 import type { Link } from '../network/link.ts';
 import { lanAddresses } from '../network/mdns.ts';
 import type { Media } from '../storage/media.ts';
-import type { Photos } from '../storage/photos.ts';
+import { PARTS, type PartKind, type Photos } from '../storage/photos.ts';
 import { type Storage, sendFile } from '../storage/storage.ts';
 import { HttpError, bad, forbidden, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
@@ -114,7 +114,7 @@ export function routes(r: Router, s: Services) {
     const p = auth.startPairing(userId, wall), host = c.req.headers.host || '';
     // Am Server selbst geöffnet hilft „localhost“ keinem Handy weiter
     const base = `${c.secure ? 'https' : 'http'}://${/^(localhost|127\.)/.test(host) ? `${lanAddresses()[0] || `${cfg.host}.local`}:${host.split(':')[1] || cfg.port}` : host}`;
-    const url = `${base}${wall ? '/' : hub.reach().web.find((x) => x === (cfg.home ? '/control/' : '/photos/')) || '/'}#pair=${p.code}`;
+    const url = `${base}${wall ? '/' : hub.reach().web.find((x) => x === (cfg.home ? '/control/' : '/photos/')) || '/'}#pair=${p.code}${cfg.certId ? `&cert=${cfg.certId}` : ''}`;
     return { ...p, url, qr: await QRCode.toString(url, { type: 'svg', margin: 1 }) };
   });
 
@@ -271,7 +271,12 @@ export function routes(r: Router, s: Services) {
   r.add('any', 'GET /api/photos/slideshow', (c) => photos.slideshow(c.who.user));
   r.add('member', 'GET /api/photos/progress', () => photos.progress);
   r.add('member', 'POST /api/photos/scan', () => { void photos.scan(); });
-  r.add('member', 'POST /api/photos/have', async (c) => ({ have: photos.have(c.who.user, strList((await c.json()).hashes, 'Prüfsummen')) }));
+  r.add('member', 'POST /api/photos/have', async (c) => {
+    const b = await c.json();
+    return { have: photos.have(c.who.user, strList(b.hashes, 'Prüfsummen')), parts: b.parts === undefined ? [] : photos.haveParts(c.who.user, strList(b.parts, 'Teile')) };
+  });
+  /** Was zu einem Foto gehört: Video eines Live Photos, RAW, bearbeitete Fassung */
+  r.add('member', 'PUT /api/photos/parts/:kind', (c) => photos.uploadPart(c.who.user, oneOf(c.params[0], PARTS, 'Art'), c.q('of'), c.q('name'), c.req));
   r.add('member', 'PUT /api/photos', (c) => photos.upload(c.who.user, c.q('name'), Number(c.q('takenAt')) || undefined, c.req));
   r.add('member', 'POST /api/photos/favorite', async (c) => { const b = await c.json(); photos.favorite(c.who.user, ids(b), bool(b.on, 'Favorit')); });
   r.add('member', 'POST /api/photos/trash', async (c) => { const b = await c.json(); photos.trash(c.who.user, ids(b), bool(b.on, 'Papierkorb')); });
@@ -279,6 +284,7 @@ export function routes(r: Router, s: Services) {
   r.add('any', 'GET /api/photos/:id/:size', async (c) => {
     const [id, size] = c.params, u = c.who.user;
     if (size === 'original') { const f = photos.file(u, id); await sendFile(c.req, c.res, f.full, { name: f.name, download: c.q('dl') === '1', cache: 'private, max-age=3600' }); return; }
+    if (PARTS.includes(size as PartKind)) { const f = photos.part(u, id, size as PartKind); await sendFile(c.req, c.res, f.full, { name: f.name, download: c.q('dl') === '1', cache: 'private, max-age=3600' }); return; }
     if (size !== 'thumb' && size !== 'preview') throw notFound();
     await sendFile(c.req, c.res, photos.thumb(u, id, size === 'preview'), { cache: 'private, max-age=86400' });
   }, true);
