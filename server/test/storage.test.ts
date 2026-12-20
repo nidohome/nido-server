@@ -107,6 +107,20 @@ test('Alben und Favoriten mit einer App abgleichen', async () => {
   await send({ deleted: [id] }); assert.equal(await album(id), undefined);
   await ben.ok('POST', '/api/photos/trash', { ids, on: true }); await ben.ok('POST', '/api/photos/purge', { ids });
 });
+test('Eine App holt nur, was sich geändert hat', async () => {
+  const q = (epoch = '', since = 0) => ben.ok('GET', `/api/photos/changes?epoch=${epoch}&since=${since}`); let x = await q(); assert.equal(x.reset, true); assert.equal(x.more, false); const { epoch } = x, step = async () => { const r = await q(epoch, x.rev); assert.equal(r.reset, false); x = r; return r; };
+  assert.equal((await step()).photos.length, 0);
+  const a = new Uint8Array(await jpg('#13579b', '2022:02:02 10:00:00')), { id } = await ben.ok('PUT', '/api/photos?name=N1.jpg', a), vid = (await ben.ok('PUT', '/api/photos?name=V1.mp4', new Uint8Array(2000).fill(4))).id;
+  let r = await step(); assert.deepEqual(r.photos.map((p: any) => p.name).sort(), ['N1.jpg', 'V1.mp4']); assert.equal(r.photos.find((p: any) => p.id === id).hash, createHash('sha256').update(a).digest('hex')); assert.equal(r.photos.find((p: any) => p.id === vid).hasThumb, false);
+  // Auch Herz (mit OR IGNORE gesetzt), Beschreibung, Bearbeitung und Papierkorb zählen als Änderung
+  const v = r.photos.find((p: any) => p.id === id).v; await ben.ok('POST', '/api/photos/favorite', { ids: [id], on: true }); r = await step(); assert.deepEqual([r.photos.length, r.photos[0].favorite, r.photos[0].v === v], [1, true, true]);
+  await ben.ok('PATCH', `/api/photos/${id}`, { caption: ' Am See ' }); assert.equal((await step()).photos[0].caption, 'Am See');
+  await ben.ok('PUT', `/api/photos/parts/edited?of=${createHash('sha256').update(a).digest('hex')}&name=e.jpg`, new Uint8Array(await jpg('#ffffff'))); r = await step(); assert.notEqual(r.photos[0].v, v); assert.deepEqual(r.photos[0].parts, ['edited']); assert.equal(r.photos[0].editedName, 'N1 (bearbeitet).jpg');
+  await ben.ok('PUT', `/api/photos/${vid}/poster?duration=12.5`, new Uint8Array(await jpg('#00ff00'))); r = await step(); assert.deepEqual([r.photos[0].hasThumb, r.photos[0].duration, r.photos[0].width], [true, 12.5, 800]); assert.equal((await ben.req('GET', `/api/photos/${vid}/thumb`)).status, 200);
+  assert.equal((await ben.req('PUT', `/api/photos/${vid}/poster`, new Uint8Array([1, 2]))).status, 400); assert.equal((await ben.req('PUT', `/api/photos/${id}/poster`, a)).status, 404); assert.equal((await admin.req('PATCH', `/api/photos/${id}`, { caption: 'x' })).status, 404); assert.equal((await admin.req('PUT', `/api/photos/${vid}/poster`, a)).status, 404);
+  await ben.ok('POST', '/api/photos/trash', { ids: [id, vid], on: true }); r = await step(); assert.ok(r.photos.every((p: any) => p.deletedAt)); await ben.ok('POST', '/api/photos/purge', { ids: [id, vid] }); r = await step(); assert.equal(r.photos.length, 0); assert.deepEqual(r.gone.sort(), [id, vid].sort());
+  assert.ok(!JSON.stringify(await admin.ok('GET', '/api/photos/changes')).includes('N1.jpg')); assert.equal((await q('alt', 99999)).reset, true);
+});
 test('Media erkennt Serien und merkt sich die Stelle', async () => {
   await ben.ok('POST', '/api/media/scan', {}); const m = (await ben.ok('GET', '/api/media')).find((x: any) => x.kind === 'episode'); assert.equal(m.group, 'Dark'); assert.equal(m.episode, 2); assert.equal(m.title, 'Lügen');
   await ben.ok('POST', `/api/media/${m.id}/progress`, { sec: 42 }); assert.equal((await ben.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 42); assert.equal((await admin.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 0);

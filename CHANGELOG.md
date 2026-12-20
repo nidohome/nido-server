@@ -4,6 +4,12 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Fotoliste für Apps
+
+- `GET /api/photos/changes`: Eine App holt nur, was sich seit dem letzten Mal geändert hat. Änderungen an Fotos, Favoriten und Teilen nummeriert die Datenbank selbst (`server/src/core/db.ts`, Tabelle `photo_log`).
+- `PUT /api/photos/:id/poster`: Eine App liefert Standbild und Länge eines Videos, weil der Server Videos nicht öffnen kann. Damit haben Videos auch im Browser eine Vorschau (`server/src/storage/photos.ts`).
+- `PATCH /api/photos/:id`: Beschreibung ändern.
+
 ## 2026-12-20 · Umzug aus Google Fotos
 
 - **Import** von Exporten aus takeout.google.com, als ZIP-Dateien oder als Ordner auf dem Server. Übernimmt Originale, Alben, Favoriten, Datum, Ort, Beschreibung, Live-Videos und bei Google bearbeitete Fassungen (`server/src/storage/takeout.ts`, Adressen unter `/api/photos/import`).

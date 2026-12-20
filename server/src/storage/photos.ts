@@ -17,7 +17,7 @@ const IMG = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic',
 const HEIC = new Set(['.heic', '.heif', '.hif']);
 const VID = new Set(['.mp4', '.m4v', '.mov', '.webm', '.3gp']);
 export const isImage = (n: string) => IMG.has(extname(n).toLowerCase()), isVideo = (n: string) => VID.has(extname(n).toLowerCase());
-interface Row { caption?: string | null; id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number; parts?: string | null }
+interface Row { duration?: number | null; caption?: string | null; id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number; parts?: string | null }
 /** Gehört zu einem Foto, ist aber keins für sich: Video eines Live Photos, RAW zum JPEG, bearbeitete Fassung */
 export const PARTS = ['live', 'raw', 'edited'] as const;
 export type PartKind = (typeof PARTS)[number];
@@ -148,7 +148,7 @@ export class Photos {
   }
   private albumOk = `p.id IN (SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id, json_each(a.shared) j WHERE j.value = ? UNION SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE a.owner = ?)`;
   private toPhoto(r: Row): Photo {
-    return { id: r.id, name: r.name, kind: r.kind, takenAt: r.taken, width: r.width, height: r.height, size: r.size, lat: r.lat ?? undefined, lon: r.lon ?? undefined, camera: r.camera ?? undefined, favorite: Boolean(r.fav), caption: r.caption ?? undefined, ownerId: r.owner, hasThumb: r.thumb === 1, deletedAt: r.deleted ?? undefined, parts: r.parts ? (r.parts.split(',') as PartKind[]) : undefined };
+    return { id: r.id, name: r.name, kind: r.kind, takenAt: r.taken, width: r.width, height: r.height, size: r.size, lat: r.lat ?? undefined, lon: r.lon ?? undefined, camera: r.camera ?? undefined, favorite: Boolean(r.fav), caption: r.caption ?? undefined, duration: r.duration ?? undefined, ownerId: r.owner, hasThumb: r.thumb === 1, deletedAt: r.deleted ?? undefined, parts: r.parts ? (r.parts.split(',') as PartKind[]) : undefined };
   }
   list(u: NidoUser, f: { before?: number; limit?: number; q?: string; favorites?: boolean; album?: string; trash?: boolean; kind?: string }): Photo[] {
     const where: string[] = [], p: Array<string | number> = [u.id];
@@ -367,6 +367,38 @@ export class Photos {
     this.hub.emit({ type: 'changed', what: 'albums' });
   }
   // ---- Abgleich mit einer App ----
+  /** Eigene Fotos, die seit `since` dazugekommen sind oder sich geändert haben, auch die im Papierkorb. `gone` gibt es nicht mehr. */
+  changes(u: NidoUser, epoch: string, since: number, limit = 2000) {
+    const reset = epoch !== this.epoch, from = reset ? 0 : since;
+    const log = this.db.all<{ rev: number; photo_id: string }>('SELECT rev, photo_id FROM photo_log WHERE owner = ? AND rev > ? ORDER BY rev LIMIT ?', u.id, from, limit);
+    if (!log.length) return { epoch: this.epoch, reset, rev: from, more: false, photos: [], gone: [] };
+    const last = log[log.length - 1].rev;
+    const rows = this.db.all<Row & { edited: string | null; editedRel: string | null }>(`SELECT p.*, fv.photo_id IS NOT NULL fav, (SELECT group_concat(kind) FROM photo_parts WHERE photo_id = p.id) parts, (SELECT hash FROM photo_parts WHERE photo_id = p.id AND kind = 'edited') edited, (SELECT rel FROM photo_parts WHERE photo_id = p.id AND kind = 'edited') editedRel
+      FROM photo_log l JOIN photos p ON p.id = l.photo_id LEFT JOIN favorites fv ON fv.photo_id = p.id AND fv.user_id = ? WHERE l.owner = ? AND l.rev > ? AND l.rev <= ?`, u.id, u.id, from, last);
+    const have = new Set(rows.map((r) => r.id));
+    return {
+      epoch: this.epoch, reset, rev: last, more: log.length === limit,
+      // `v` ändert sich, sobald die Vorschau eine andere ist
+      photos: rows.map((r) => ({ ...this.toPhoto(r), hash: r.hash ?? undefined, editedName: r.editedRel ? basename(r.editedRel) : undefined, v: `${r.mtime.toString(36)}${r.thumb}${r.edited?.slice(0, 8) ?? ''}` })),
+      gone: log.filter((l) => !have.has(l.photo_id)).map((l) => l.photo_id)
+    };
+  }
+  /** Standbild und Länge eines Videos. Der Server selbst kann Videos nicht öffnen, die App schon. */
+  async poster(u: NidoUser, id: string, duration: number | undefined, req: IncomingMessage) {
+    const r = this.db.one<Row>("SELECT * FROM photos WHERE id = ? AND owner = ? AND kind = 'video'", id, u.id);
+    if (!r) throw notFound('Video nicht gefunden');
+    if (!(Number(req.headers['content-length']) <= 8e6)) throw bad('Das Standbild ist zu groß');
+    const { tmp } = await this.st.receive(req, this.st.source(r.source));
+    try {
+      const d = await this.makeThumbs(tmp, '.jpg', id).catch(() => { throw bad('Das ist kein Bild'); });
+      this.db.run('UPDATE photos SET thumb = 1, width = ?, height = ?, duration = COALESCE(?, duration) WHERE id = ?', r.width || d.width, r.height || d.height, duration ?? null, id);
+      this.changed();
+    } finally { await fs.rm(tmp, { force: true }); }
+  }
+  describe(u: NidoUser, id: string, caption: string) {
+    if (!this.db.run('UPDATE photos SET caption = ? WHERE id = ? AND owner = ?', caption || null, id, u.id).changes) throw notFound('Foto nicht gefunden');
+    this.changed();
+  }
   /** Ändert sich nur, wenn eine Sicherung eingespielt wurde. Dann vergleicht eine App von vorn, statt Fehlendes zu löschen. */
   private get epoch() { let e = this.db.get('photos.epoch', ''); if (!e) { e = uid(); this.db.set('photos.epoch', e); } return e; }
   /** Eigene Alben und Favoriten. Nur eigene Fotos, denn nur die kennt die App an ihrer Prüfsumme. */

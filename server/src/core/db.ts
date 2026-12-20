@@ -39,6 +39,21 @@ export class Db {
     this.column('albums', 'mode', "TEXT NOT NULL DEFAULT 'keep'");
     this.column('albums', 'cover', 'TEXT');
     this.column('photos', 'caption', 'TEXT');
+    this.column('photos', 'duration', 'REAL');
+    // Was sich an Fotos geändert hat, fortlaufend nummeriert. So holt eine App nur das Neue statt jedes Mal die ganze Liste.
+    // Als Trigger, damit keine Stelle im Code es vergessen kann. Löschen und neu einfügen statt „OR REPLACE“: Das würde eine Regel der auslösenden Anweisung überschreiben.
+    const log = (id: string) => `BEGIN DELETE FROM photo_log WHERE photo_id = ${id}; INSERT INTO photo_log (photo_id, owner) SELECT id, owner FROM photos WHERE id = ${id}; END`;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS photo_log (rev INTEGER PRIMARY KEY AUTOINCREMENT, photo_id TEXT NOT NULL UNIQUE, owner TEXT NOT NULL);
+      CREATE TRIGGER IF NOT EXISTS log_photo_new AFTER INSERT ON photos ${log('new.id')};
+      CREATE TRIGGER IF NOT EXISTS log_photo_set AFTER UPDATE ON photos ${log('new.id')};
+      CREATE TRIGGER IF NOT EXISTS log_photo_gone AFTER DELETE ON photos BEGIN DELETE FROM photo_log WHERE photo_id = old.id; INSERT INTO photo_log (photo_id, owner) VALUES (old.id, old.owner); END;
+      CREATE TRIGGER IF NOT EXISTS log_fav_new AFTER INSERT ON favorites ${log('new.photo_id')};
+      CREATE TRIGGER IF NOT EXISTS log_fav_gone AFTER DELETE ON favorites WHEN EXISTS (SELECT 1 FROM photos WHERE id = old.photo_id) ${log('old.photo_id')};
+      CREATE TRIGGER IF NOT EXISTS log_part_new AFTER INSERT ON photo_parts ${log('new.photo_id')};
+      CREATE TRIGGER IF NOT EXISTS log_part_set AFTER UPDATE ON photo_parts ${log('new.photo_id')};
+    `);
+    if (!this.one('SELECT 1 FROM photo_log LIMIT 1')) this.sql.exec('INSERT INTO photo_log (photo_id, owner) SELECT id, owner FROM photos');
   }
   private column(table: string, name: string, type: string) {
     if (!this.all<{ name: string }>(`PRAGMA table_info(${table})`).some((c) => c.name === name)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);

@@ -201,6 +201,8 @@ export interface Photo {
   /** Was noch dazugehört: Video eines Live Photos, RAW-Datei, bearbeitete Fassung */
   parts?: Array<'live' | 'raw' | 'edited'>;
   caption?: string;
+  /** Länge eines Videos in Sekunden, sobald eine App sie gemeldet hat */
+  duration?: number;
 }
 /** Umzug aus Google Fotos */
 export interface PhotoImport {

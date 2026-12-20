@@ -301,6 +301,10 @@ export function routes(r: Router, s: Services) {
     const b = await c.json();
     return { have: photos.have(c.who.user, strList(b.hashes, 'Prüfsummen')), parts: b.parts === undefined ? [] : photos.haveParts(c.who.user, strList(b.parts, 'Teile')) };
   });
+  /** Nur was sich geändert hat, für Apps mit eigener Fotoliste */
+  r.add('member', 'GET /api/photos/changes', (c) => photos.changes(c.who.user, c.q('epoch'), Math.max(0, Math.floor(Number(c.q('since')) || 0))));
+  r.add('member', 'PUT /api/photos/:id/poster', (c) => photos.poster(c.who.user, c.params[0], c.q('duration') ? num(Number(c.q('duration')), 'Länge', 0, 1e6) : undefined, c.req));
+  r.add('member', 'PATCH /api/photos/:id', async (c) => { photos.describe(c.who.user, c.params[0], optStr((await c.json()).caption, 'Beschreibung', 2000)?.trim() || ''); });
   /** Alben und Favoriten mit einer App abgleichen */
   r.add('member', 'GET /api/photos/sync', (c) => photos.syncState(c.who.user));
   r.add('member', 'POST /api/photos/sync', async (c) => {
