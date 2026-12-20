@@ -201,6 +201,33 @@ export interface Photo {
   /** Was noch dazugehört: Video eines Live Photos, RAW-Datei, bearbeitete Fassung */
   parts?: Array<'live' | 'raw' | 'edited'>;
 }
+/** Freiwilliges Backup der Fotos und Dateien in einen zweiten Ordner */
+export interface PhotoBackupConfig {
+  /** Leer = noch nicht entschieden, off = bewusst nicht gewollt, zum Beispiel weil das NAS schon selbst sichert */
+  choice: '' | 'on' | 'off';
+  path: string;
+  /** photos, files oder die Kennung einer Speicherquelle */
+  what: string[];
+  every: 'day' | 'week' | 'manual';
+  /** 0 = Sonntag */
+  weekday: number;
+  hour: number;
+  /** So lange bleiben gelöschte und geänderte Dateien im Backup. 0 = für immer */
+  keepDays: number;
+  /** Einmal im Monat alles lesen und auf Schäden prüfen */
+  verify: boolean;
+}
+export interface PhotoBackup {
+  config: PhotoBackupConfig;
+  job: { kind: 'copy' | 'verify' | 'restore'; done: number; total: number; bytes: number } | null;
+  ready: boolean; files: number; bytes: number; free: number; sameDisk: boolean;
+  okAt: number; at: number; text: string; errors: string[];
+  /** So viele Originale fehlen auf einmal. Das Backup fasst dann nichts an, bis jemand entscheidet. */
+  lost: number;
+  damaged: number; verifiedAt: number; next: number;
+  choices: Array<{ id: string; name: string }>;
+}
+
 export interface Album { id: string; name: string; ownerId: string; ownerName: string; sharedWith: string[]; count: number; coverId?: string; updatedAt: number }
 
 export interface MediaItem {
@@ -267,7 +294,7 @@ export type ServerEvent =
   | { type: 'snapshot'; data: Snapshot }
   | { type: 'device'; data: NidoDevice }
   | { type: 'device-removed'; id: string }
-  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' }
+  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' | 'backup' }
   | { type: 'notification'; data: Notification }
   | { type: 'result'; id: string; ok: boolean; error?: string; needsPin?: boolean }
   | { type: 'photo-progress'; done: number; total: number }

@@ -26,6 +26,8 @@ services:
       - ./data:/data
       # Hier liegen Fotos, Dateien und Filme. In der Verwaltung als Speicherort „/storage“ eintragen.
       - ${NIDO_STORAGE:-./storage}:/storage
+      # Nur für das freiwillige Foto-Backup: zweite Platte oder eingebundenes anderes NAS. In der Verwaltung als Ziel „/backup“ wählen.
+      # - /pfad/zur/zweiten/platte:/backup
 
   matter:
     image: ghcr.io/matter-js/matterjs-server:stable

@@ -77,6 +77,14 @@ npm test                        Tests
 npm run typecheck               Typen prüfen
 ```
 
+## Foto-Backup
+
+Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fotos und Dateien auf eine zweite Platte oder ein eingebundenes anderes NAS. Ziel, Umfang, Zeitplan, Aufbewahrung und Prüfung sind wählbar. Wer schon anders sichert, lässt es aus.
+
+- Im Ziel liegen normale Ordner und Dateien, dazu eine Anleitung zum Wiederherstellen. Verschlüsselt ist das Backup nicht.
+- Ist die Platte nicht da, schreibt Nido nichts und versucht es jede Stunde wieder.
+- Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts, bis jemand entscheidet.
+
 ## Sicherheit
 
 - Es gibt keine Standard-Passwörter. Ohne PIN macht Nido keine Tür auf.

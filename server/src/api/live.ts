@@ -26,7 +26,7 @@ export class Live {
         else if (ev.type === 'device-removed') { if (device && hub.canSee(u, device)) this.send(c, ev); }
         else if (ev.type === 'notification' || ev.type === 'photo-progress') { if (u.role === 'admin' || u.role === 'member') this.send(c, ev); }
         else if (ev.type === 'changed') {
-          if (['plugins', 'storage'].includes(ev.what)) { if (u.role === 'admin') this.send(c, ev); }
+          if (['plugins', 'storage', 'backup'].includes(ev.what)) { if (u.role === 'admin') this.send(c, ev); }
           else if (['photos', 'albums'].includes(ev.what)) { if (u.role !== 'guest') this.send(c, ev); }
           // Räume, Szenen, Benutzer …: frischer Gesamtstand, gebündelt
           else c.refresh ??= setTimeout(() => { c.refresh = undefined; const now = this.auth.bySessionId(c.sessionId); if (now) this.send(c, { type: 'snapshot', data: hub.snapshot(now) }); }, 60);

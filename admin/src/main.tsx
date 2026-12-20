@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Archive, Boxes, Check, ChevronLeft, ChevronRight, CircleDashed, Download, Folder, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
-import type { AuditEntry, NidoDevice, Room, StorageSource } from '@nido/shared';
+import { Archive, Boxes, Check, ChevronLeft, ChevronRight, CircleDashed, Download, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
+import type { PhotoBackup, AuditEntry, NidoDevice, Room, StorageSource } from '@nido/shared';
 import { Button, Confirm, Empty, Field, Gate, Logo, Sheet, Toggle, TopBar, attempt, mount, nido, size, toast, useFetch, useNido, when } from '@nido/ui';
 import { Automations } from './automations';
 import { LinkPage } from './link';
+import { PhotoBackupCard } from './photo-backup';
 import { People } from './people';
 import { Plugins } from './plugins';
+import { FolderPick } from './folder-pick';
 import { Discover, PlacePicker, Setup, typeName } from './setup';
 import './admin.css';
 
@@ -17,8 +19,8 @@ type ConnectState = { enabled: boolean; host: string; port: number; active: bool
 type Backup = { name: string; size: number; at: number };
 
 function Start({ go }: { go: (p: Page) => void }) {
-  const s = useNido().snap!, NAV = useNav(), home = s.modules.includes('home'), disk = s.services.includes('photos'), st = useFetch<StorageSource[]>(disk ? '/api/storage' : null, ['storage']), c = useFetch<ConnectState>(home ? '/api/connect' : null), b = useFetch<Backup[]>('/api/backups'), lost = s.devices.filter((d) => !d.online);
-  const todo = ([[s.rooms.length > 0, 'devices', 'Räume anlegen', 'Damit jedes Gerät seinen Platz hat'], [s.devices.length > 0, 'devices', 'Geräte suchen', 'WiZ, Hue, Govee, Shelly und mehr'], [Boolean(st.data?.some((x) => x.primary)), 'storage', 'Speicher wählen', 'Für Fotos, Dateien und Filme'], [Boolean(s.link), 'link', home ? 'Nido Speicher verknüpfen' : 'Mit Nido Home verknüpfen', home ? 'Für Fotos, Dateien und Filme, zum Beispiel auf dem NAS' : 'Damit sich alle nur einmal anmelden'], [s.users.length > 1, 'people', 'Familie oder Tablet einladen', 'Mit einem QR-Code, ohne App-Store'], [Boolean(c.data?.enabled), 'connect', 'Zugriff von unterwegs', 'Direkt nach Hause, ohne fremde Cloud']] as Array<[boolean, Page, string, string]>).filter((t) => NAV.some((n) => n[0] === t[1]) && !(t[1] === 'link' && home && s.modules.includes('storage'))), open = todo.filter((t) => !t[0]).length;
+  const s = useNido().snap!, NAV = useNav(), home = s.modules.includes('home'), disk = s.services.includes('photos'), st = useFetch<StorageSource[]>(disk ? '/api/storage' : null, ['storage']), c = useFetch<ConnectState>(home ? '/api/connect' : null), pb = useFetch<PhotoBackup>(s.modules.includes('storage') ? '/api/photo-backup' : null, ['backup']), b = useFetch<Backup[]>('/api/backups'), lost = s.devices.filter((d) => !d.online);
+  const todo = ([[s.rooms.length > 0, 'devices', 'Räume anlegen', 'Damit jedes Gerät seinen Platz hat'], [s.devices.length > 0, 'devices', 'Geräte suchen', 'WiZ, Hue, Govee, Shelly und mehr'], [Boolean(st.data?.some((x) => x.primary)), 'storage', 'Speicher wählen', 'Für Fotos, Dateien und Filme'], [!pb.data || pb.data.config.choice !== '', 'backups', 'Foto-Backup entscheiden', 'Zweite Kopie deiner Fotos, oder bewusst ohne'], [Boolean(s.link), 'link', home ? 'Nido Speicher verknüpfen' : 'Mit Nido Home verknüpfen', home ? 'Für Fotos, Dateien und Filme, zum Beispiel auf dem NAS' : 'Damit sich alle nur einmal anmelden'], [s.users.length > 1, 'people', 'Familie oder Tablet einladen', 'Mit einem QR-Code, ohne App-Store'], [Boolean(c.data?.enabled), 'connect', 'Zugriff von unterwegs', 'Direkt nach Hause, ohne fremde Cloud']] as Array<[boolean, Page, string, string]>).filter((t) => NAV.some((n) => n[0] === t[1]) && !(t[1] === 'link' && home && s.modules.includes('storage'))), open = todo.filter((t) => !t[0]).length;
   const last = b.data?.[0];
   return <><div className="stats">{home && <><div><b className="num">{s.devices.length}</b><span>{s.devices.length === 1 ? 'Gerät' : 'Geräte'}{lost.length ? `, ${lost.length} nicht erreichbar` : ''}</span></div><div><b className="num">{s.automations.filter((a) => a.enabled).length}</b><span>aktive Abläufe</span></div></>}<div><b className="num">{s.users.length}</b><span>Personen und Tablets</span></div>{st.data?.filter((x) => x.primary && x.free).map((x) => <div key={x.id}><b className="num">{size(x.free!)}</b><span>frei auf {x.name}</span></div>)}</div>
     {(st.data || !disk) && (c.data || !home) && open > 0 && <div className="card list">{todo.map(([done, p, t, d]) => <button key={t} className={`todo${done ? ' done' : ''}`} onClick={() => go(p)}>{done ? <Check size={21} /> : <CircleDashed size={21} />}<div className="grow"><h3>{t}</h3>{!done && <p className="small dim">{d}</p>}</div>{!done && <ChevronRight size={18} className="dim" />}</button>)}</div>}
@@ -54,11 +56,6 @@ function Devices({ go }: { go: (p: Page) => void }) {
     {find && <Sheet title="Geräte suchen" onClose={() => setFind(false)}><Discover onClose={() => setFind(false)} /></Sheet>}{dev && <DeviceSheet d={dev} onClose={() => setDev(null)} />}{room !== undefined && <RoomSheet r={room} onClose={() => setRoom(undefined)} />}</>;
 }
 
-function FolderPick({ value, onPick }: { value: string; onPick: (p: string) => void }) {
-  const [p, setP] = useState(value), { data, error } = useFetch<{ path: string; parent: string | null; dirs: Array<{ name: string; path: string }> }>(`/api/storage/browse?path=${encodeURIComponent(p)}`);
-  useEffect(() => { if (data) onPick(data.path); }, [data]);
-  return <div className="card" style={{ maxHeight: 290, overflowY: 'auto', padding: 8 }}>{error && <p className="err small">{error}</p>}{data && <><p className="small num" style={{ padding: '4px 12px', wordBreak: 'break-all' }}>{data.path || 'Laufwerke'}</p>{data.parent !== null && <button type="button" className="pick" style={{ width: '100%' }} onClick={() => setP(data.parent!)}><ChevronLeft size={17} />Zurück</button>}{data.dirs.map((d) => <button type="button" key={d.path} className="pick" style={{ width: '100%' }} onClick={() => setP(d.path)}><Folder size={17} /><span className="clip">{d.name}</span></button>)}{!data.dirs.length && <p className="small dim" style={{ padding: '4px 12px' }}>Keine Unterordner</p>}</>}</div>;
-}
 const USES: Array<['photos' | 'files' | 'media', string]> = [['photos', 'Fotos'], ['files', 'Dateien'], ['media', 'Filme & Musik']];
 function SourceSheet({ x, first, onClose }: { x: StorageSource | null; first: boolean; onClose: () => void }) {
   const users = useNido().snap!.users.filter((u) => u.role === 'member' || u.role === 'admin'), [f, setF] = useState({ name: x?.name || '', path: x?.path || '', uses: x?.uses || (['photos', 'files', 'media'] as StorageSource['uses']), access: x?.access || ['*'], writable: x?.writable ?? first, primary: x?.primary ?? first }), [del, setDel] = useState(false);
@@ -96,10 +93,12 @@ function ConnectPage() {
 }
 
 function Backups() {
+  const disk = useNido().snap!.modules.includes('storage');
   const { data, error, refresh } = useFetch<Backup[]>('/api/backups'), s = useNido().snap!.settings, [path, setPath] = useState(s.backupPath), [r, setR] = useState<Backup | null>(null), [pw, setPw] = useState('');
-  return <><div className="head"><p className="dim">Jede Nacht sichert Nido Geräte, Räume, Abläufe und Konten. Die letzten 14 bleiben. Deine Fotos und Dateien sind nicht dabei, die sicherst du am NAS selbst.</p><Button className="primary" onClick={() => attempt(async () => { await nido.post('/api/backups', {}); refresh(); }, 'Sicherung erstellt')}>Jetzt sichern</Button></div>{error && <p className="err">{error}</p>}
+  return <><div className="head"><p className="dim">Jede Nacht sichert Nido Geräte, Räume, Abläufe und Konten. Die letzten 14 bleiben. Fotos und Dateien sicherst du darunter getrennt, wenn du möchtest.</p><Button className="primary" onClick={() => attempt(async () => { await nido.post('/api/backups', {}); refresh(); }, 'Sicherung erstellt')}>Jetzt sichern</Button></div>{error && <p className="err">{error}</p>}
     {data && (data.length ? <div className="card list">{data.map((b) => <div key={b.name} className="row"><div className="grow"><h3>{new Date(b.at).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</h3><p className="small dim num">{size(b.size)}</p></div><a className="icon-btn" aria-label="Herunterladen" href={nido.url(`/api/backups/${b.name}`)} download><Download size={18} /></a><button className="btn small" onClick={() => setR(b)}><RotateCcw size={15} />Einspielen</button></div>)}</div> : <p className="dim">Noch keine Sicherung.</p>)}
-    <section className="card stack"><Field label="Zweiter Ablageort" hint="Zum Beispiel ein Ordner auf einer anderen Platte. Leer lassen, wenn du keinen brauchst."><input className="input" value={path} onChange={(e) => setPath(e.target.value)} /></Field><Button disabled={path === s.backupPath} onClick={() => attempt(() => nido.patch('/api/settings', { backupPath: path }), 'Gespeichert')}>Speichern</Button></section>
+    <section className="card stack"><Field label="Zweiter Ablageort für diese Sicherungen" hint="Zum Beispiel ein Ordner auf einer anderen Platte. Leer lassen, wenn du keinen brauchst."><input className="input" value={path} onChange={(e) => setPath(e.target.value)} /></Field><Button disabled={path === s.backupPath} onClick={() => attempt(() => nido.patch('/api/settings', { backupPath: path }), 'Gespeichert')}>Speichern</Button></section>
+    {disk && <PhotoBackupCard />}
     {r && <Sheet title="Sicherung einspielen" onClose={() => { setR(null); setPw(''); }}><form className="stack" onSubmit={(e) => { e.preventDefault(); void attempt(async () => { await nido.post(`/api/backups/${r.name}/restore`, { password: pw }); setR(null); setPw(''); toast('Nido startet neu und ist gleich wieder da'); setTimeout(() => location.reload(), 5000); }); }}><p>Alles, was du seit dem {new Date(r.at).toLocaleString('de-DE')} eingerichtet hast, geht verloren. Fotos und Dateien bleiben.</p><Field label="Dein Passwort"><input className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field><button className="btn danger" disabled={!pw}>Einspielen und neu starten</button></form></Sheet>}</>;
 }
 

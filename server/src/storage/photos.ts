@@ -34,7 +34,9 @@ export class Photos {
   constructor(cfg: Config, hub: Hub, st: Storage) { this.db = hub.db; this.hub = hub; this.st = st; this.thumbs = join(cfg.dataDir, 'thumbs'); }
 
   // ---- Einlesen ----
-  scan() { return (this.scanning ??= this.doScan().catch((e) => console.error('Foto-Suche:', errText(e))).finally(() => { this.scanning = null; })); }
+  /** Während das Backup Fotos zurückholt, fehlt noch vieles. Dann nicht einlesen, sonst gälte es als gelöscht. */
+  paused = () => false;
+  scan() { if (this.paused()) return Promise.resolve(); return (this.scanning ??= this.doScan().catch((e) => console.error('Foto-Suche:', errText(e))).finally(() => { this.scanning = null; })); }
   private async doScan() {
     const jobs: Array<{ s: StorageSource; rel: string; size: number; mtime: number; old?: Row }> = [];
     for (const s of this.st.sources().filter((x) => x.uses.includes('photos'))) {
@@ -68,6 +70,12 @@ export class Photos {
         }
       };
       await walk(s.path, '', 0);
+      // Fehlt auf einmal fast alles, ist eher eine Platte nicht eingehängt als alles gelöscht. Dann bleiben Fotos und Alben 30 Tage eingetragen.
+      const gone = [...known].filter(([rel, r]) => !seen.has(rel) && !r.deleted).length, key = `photos.missing:${s.id}`, since = this.db.get(key, 0);
+      if (gone > known.size / 2 && (gone > 20 || !seen.size)) {
+        if (!since) { this.db.set(key, Date.now()); this.hub.notify('warn', `In „${s.name}“ fehlen plötzlich ${gone.toLocaleString('de-DE')} Fotos. Ist die Platte eingehängt?`); }
+        if (Date.now() - (since || Date.now()) < 30 * 86400000) continue;
+      } else if (since) this.db.set(key, 0);
       if (complete) for (const [rel, r] of known) if (!seen.has(rel) && !r.deleted) await this.forget(r.id);
     }
     this.progress = { done: 0, total: jobs.length };

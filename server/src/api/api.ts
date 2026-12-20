@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import QRCode from 'qrcode';
-import type { AuditEntry, DeviceCommand, DiscoveredDevice, HomeInfo, HomeSettings, NidoUser, Role, StorageSource } from '@nido/shared';
+import type { PhotoBackupConfig, AuditEntry, DeviceCommand, DiscoveredDevice, HomeInfo, HomeSettings, NidoUser, Role, StorageSource } from '@nido/shared';
 import { PROTOCOL_VERSION } from '@nido/shared';
 import type { Automations } from '../home/automations.ts';
 import type { Backups } from '../core/backup.ts';
@@ -12,18 +12,19 @@ import type { Hub } from '../home/hub.ts';
 import type { Link } from '../network/link.ts';
 import { lanAddresses } from '../network/mdns.ts';
 import type { Media } from '../storage/media.ts';
+import type { Mirror } from '../storage/mirror.ts';
 import { PARTS, type PartKind, type Photos } from '../storage/photos.ts';
 import { type Storage, sendFile } from '../storage/storage.ts';
 import { HttpError, bad, forbidden, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; media: Media; connect: Connect; backups: Backups; link: Link; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
-  const { cfg, hub, auto, storage, photos, media, connect, backups, link } = s, { auth, plugins } = hub;
+  const { cfg, hub, auto, storage, photos, media, connect, backups, link, mirror } = s, { auth, plugins } = hub;
 
   const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
     const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
@@ -217,6 +218,29 @@ export function routes(r: Router, s: Services) {
     backups.restore(c.params[0]); hub.audit(c.who, 'Sicherung', `${c.params[0]} wird eingespielt`);
     setTimeout(s.restart, 300);
   });
+
+  // ---- Foto-Backup ----
+  const mir = () => { if (!mirror) throw notFound('Fotos liegen nicht auf diesem Server'); return mirror; };
+  r.add('admin', 'GET /api/photo-backup', () => mir().status());
+  r.add('admin', 'PATCH /api/photo-backup', async (c) => {
+    const b = await c.json(), p: Partial<PhotoBackupConfig> = {};
+    if (b.choice !== undefined) p.choice = oneOf(b.choice, ['on', 'off'] as const, 'Auswahl');
+    if (b.path !== undefined) p.path = resolve(str(b.path, 'Ordner', 500));
+    if (b.what !== undefined) p.what = strList(b.what, 'Was gesichert wird');
+    if (b.every !== undefined) p.every = oneOf(b.every, ['day', 'week', 'manual'] as const, 'Häufigkeit');
+    if (b.weekday !== undefined) p.weekday = Math.floor(num(b.weekday, 'Wochentag', 0, 6));
+    if (b.hour !== undefined) p.hour = Math.floor(num(b.hour, 'Uhrzeit', 0, 23));
+    if (b.keepDays !== undefined) { p.keepDays = Math.floor(num(b.keepDays, 'Aufbewahrung', 0, 3650)); if (p.keepDays && p.keepDays < 7) throw bad('Gelöschtes sollte mindestens 7 Tage im Backup bleiben'); }
+    if (b.verify !== undefined) p.verify = bool(b.verify, 'Prüfung');
+    await mir().configure(p);
+    hub.audit(c.who, 'Foto-Backup', p.choice === 'off' ? 'ausgeschaltet' : 'eingestellt');
+  });
+  /** Läuft im Hintergrund weiter, den Stand zeigt GET */
+  const background = async (work: Promise<void>) => { const e = await Promise.race([work.then(() => null, (x: unknown) => x), new Promise<null>((ok) => setTimeout(ok, 400, null))]); work.catch(() => {}); if (e) throw e; };
+  r.add('admin', 'POST /api/photo-backup/run', async (c) => { const b = await c.json(); await background(mir().run(b.accept === true)); });
+  r.add('admin', 'POST /api/photo-backup/verify', () => background(mir().verifyNow()));
+  r.add('admin', 'POST /api/photo-backup/restore', async (c) => { await background(mir().restore()); hub.audit(c.who, 'Foto-Backup', 'Fehlendes zurückgeholt'); });
+  r.add('admin', 'POST /api/photo-backup/stop', () => { mir().stop(); });
 
   // ---- Speicher ----
   const readSource = (b: Record<string, unknown>, admin: string[]): Partial<StorageSource> => ({

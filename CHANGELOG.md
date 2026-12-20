@@ -4,6 +4,16 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Foto-Backup auf ein zweites Ziel, frei einstellbar
+
+- **Freiwillig:** In der Verwaltung unter *Sicherungen* einrichten oder „Brauche ich nicht“ wählen. Danach fragt Nido nicht mehr (`admin/src/photo-backup.tsx`).
+- **Einstellbar:** Zielordner, was gesichert wird (Fotos, Dateien, weitere Ordner), täglich, wöchentlich oder nur von Hand, wie lange Gelöschtes bleibt, und eine monatliche Prüfung auf beschädigte Dateien.
+- **Lesbar ohne Nido:** Im Ziel liegen normale Ordner, dazu Konten und Alben und eine Anleitung zum Wiederherstellen (`server/src/storage/mirror.ts`).
+- **Vorsichtig:** Ist die Platte ausgesteckt, wird nichts geschrieben. Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts und fragt nach.
+- **Zurückholen:** Fehlende und beschädigte Dateien kommen mit einem Klick an ihren alten Platz, auch auf einem neu aufgesetzten Server.
+- **Fehler behoben:** War die Platte mit den Fotos nicht eingehängt, hielt Nido alle Fotos für gelöscht und vergaß dabei auch Alben und Favoriten. Jetzt bleibt 30 Tage alles eingetragen, und es gibt eine Meldung (`server/src/storage/photos.ts`).
+- `deploy/docker-compose.yml`: Beispiel für den Zielordner.
+
 ## 2026-12-20 · Alben und Favoriten mit Apps abgleichen
 
 - `GET` und `POST /api/photos/sync`: Eine App holt ihre Alben und Favoriten und schickt nur, was sich geändert hat. Fotos stehen darin mit ihrer Prüfsumme, so erkennt sie auch eine frisch installierte App (`server/src/storage/photos.ts`, `server/src/api/api.ts`).
