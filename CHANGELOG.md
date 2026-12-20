@@ -4,6 +4,12 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Originale prüfen, bevor das Handy sie löscht
+
+- `POST /api/photos/verify`: Der Server liest Original und alles, was dazugehört, von der Platte und vergleicht die Prüfsumme. Nur was heil ist, darf eine App auf dem Handy löschen. Die Antwort sagt auch, ob es ein aktuelles Foto-Backup gibt (`server/src/storage/photos.ts`).
+- **Selbstreparatur:** Ist eine Datei am Server beschädigt und das Handy hat das Original noch, ersetzt es die kaputte Kopie.
+- **Fehler behoben:** War die alte Datei eines Live-Videos oder einer Bearbeitung schon weg, wurde die neu hochgeladene gleich wieder gelöscht.
+
 ## 2026-12-20 · Fotoliste für Apps
 
 - `GET /api/photos/changes`: Eine App holt nur, was sich seit dem letzten Mal geändert hat. Änderungen an Fotos, Favoriten und Teilen nummeriert die Datenbank selbst (`server/src/core/db.ts`, Tabelle `photo_log`).

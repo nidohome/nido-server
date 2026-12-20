@@ -303,6 +303,8 @@ export function routes(r: Router, s: Services) {
   });
   /** Nur was sich geändert hat, für Apps mit eigener Fotoliste */
   r.add('member', 'GET /api/photos/changes', (c) => photos.changes(c.who.user, c.q('epoch'), Math.max(0, Math.floor(Number(c.q('since')) || 0))));
+  /** Vor dem Löschen auf dem Handy: Sind die Originale hier heil? `backup` sagt, ob es eine zweite Kopie gibt. */
+  r.add('member', 'POST /api/photos/verify', async (c) => ({ safe: await photos.verify(c.who.user, hashList((await c.json()).hashes).slice(0, 200)), backup: mirror?.fresh ?? false }));
   r.add('member', 'PUT /api/photos/:id/poster', (c) => photos.poster(c.who.user, c.params[0], c.q('duration') ? num(Number(c.q('duration')), 'Länge', 0, 1e6) : undefined, c.req));
   r.add('member', 'PATCH /api/photos/:id', async (c) => { photos.describe(c.who.user, c.params[0], optStr((await c.json()).caption, 'Beschreibung', 2000)?.trim() || ''); });
   /** Alben und Favoriten mit einer App abgleichen */

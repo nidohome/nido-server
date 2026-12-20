@@ -41,6 +41,8 @@ export class Mirror {
   private emit() { this.hub.emit({ type: 'changed', what: 'backup' }); }
   private progress(p: NonNullable<PhotoBackup['job']>) { this.job = p; if (Date.now() - this.told > 1000) { this.told = Date.now(); this.emit(); } }
 
+  /** Gibt es von den Fotos der Apps eine aktuelle zweite Kopie? */
+  get fresh() { const c = this.config; return c.choice === 'on' && c.what.includes('photos') && Date.now() - this.state.okAt < (c.every === 'day' ? 3 : 10) * 86400000; }
   async status(): Promise<PhotoBackup> {
     const config = this.config, s = this.state, on = config.choice === 'on';
     const n = this.db.one<{ n: number; size: number | null }>('SELECT count(*) n, sum(size) size FROM mirror_files')!;

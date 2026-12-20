@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,6 +59,18 @@ test('Original weg: Backup und Alben bleiben, Zurückholen bringt alles wieder',
   x = await go('restore'); assert.match(x.text, /^30 Dateien zurückgeholt$/); assert.equal(x.lost, 0);
   for (const n of readdirSync(join(data, 'weg/Ben/2025/04'))) { assert.deepEqual(readFileSync(O(...DIR, n)), readFileSync(join(data, 'weg/Ben/2025/04', n))); assert.ok(Math.abs(statSync(O(...DIR, n)).mtimeMs - statSync(join(data, 'weg/Ben/2025/04', n)).mtimeMs) < 2000); }
   rmSync(join(data, 'weg'), { recursive: true }); await s.photos.scan(); assert.deepEqual((await ben.ok('GET', '/api/photos')).map((p: any) => p.id), ids); assert.equal((await ben.ok('GET', '/api/albums'))[0].count, 5);
+});
+test('Vor dem Löschen am Handy zählt nur, was wirklich heil auf der Platte liegt', async () => {
+  const sha = (f: string) => createHash('sha256').update(readFileSync(f)).digest('hex'), f = (i: number) => O(...DIR, `2025-04-01_${i}.jpg`), [a, b, c] = [f(20), f(21), f(22)], h = [a, b, c].map(sha), ask = async (u = ben) => u.ok('POST', '/api/photos/verify', { hashes: [...h, 'a'.repeat(64)] });
+  await ben.ok('PUT', `/api/photos/parts/live?of=${h[0]}&name=x.mov`, new Uint8Array(500).fill(1)); let r = await ask(); assert.deepEqual(r.safe, [{ hash: h[0], parts: ['live'] }, { hash: h[1], parts: [] }, { hash: h[2], parts: [] }]); assert.equal(r.backup, true); assert.equal((await ask(admin)).safe.length, 0);
+  // Teil fehlt, Original still beschädigt, im Papierkorb
+  const good = readFileSync(b), t = statSync(b), bad = Buffer.from(good); bad[60] ^= 1; writeFileSync(b, bad); utimesSync(b, t.atime, t.mtime); rmSync(O(...DIR, '2025-04-01_20.mov'));
+  const id = (await ben.ok('GET', '/api/photos/changes')).photos.find((p: any) => p.hash === h[2]).id; await ben.ok('POST', '/api/photos/trash', { ids: [id], on: true });
+  r = await ask(); assert.deepEqual(r.safe, [{ hash: h[0], parts: [] }]);
+  // Die App schickt das heile Original noch einmal, es ersetzt die kaputte Datei, ohne doppelt zu werden
+  const n = (await ben.ok('GET', '/api/photos')).length, key = `live:${h[0]}:${createHash('sha256').update(new Uint8Array(500).fill(1)).digest('hex')}`; assert.deepEqual(await ben.ok('POST', '/api/photos/have', { hashes: [h[0], h[1]], parts: [key] }), { have: [h[0]], parts: [] });
+  await ben.ok('PUT', '/api/photos?name=egal.jpg', new Uint8Array(good)); await ben.ok('PUT', `/api/photos/parts/live?of=${h[0]}&name=x.mov`, new Uint8Array(500).fill(1)); assert.deepEqual(readFileSync(b), good); await s.photos.scan(); assert.equal((await ben.ok('GET', '/api/photos')).length, n);
+  assert.deepEqual((await ask()).safe, [{ hash: h[0], parts: ['live'] }, { hash: h[1], parts: [] }]); await ben.ok('POST', '/api/photos/trash', { ids: [id], on: false });
 });
 test('Prüfung findet stille Schäden auf beiden Seiten', async () => {
   const rot = (f: string) => { const b = readFileSync(f), t = statSync(f); b[100] ^= 255; writeFileSync(f, b); utimesSync(f, t.atime, t.mtime); }, good = readFileSync(O(...DIR, '2025-04-01_07.jpg'));

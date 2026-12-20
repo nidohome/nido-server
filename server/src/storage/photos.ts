@@ -1,7 +1,8 @@
-import { existsSync, promises as fs } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync, promises as fs } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import type { Readable } from 'node:stream';
-import { basename, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import exifr from 'exifr';
 import sharp from 'sharp';
 import type { Album, NidoUser, Photo, StorageSource } from '@nido/shared';
@@ -218,7 +219,7 @@ export class Photos {
         else this.db.run('DELETE FROM photo_parts WHERE photo_id = ? AND kind = ?', r.id, kind);
         throw e;
       }
-      if (old) await fs.rm(join(s.path, ...old.rel.split('/')), { force: true });
+      if (old && old.rel !== rel) await fs.rm(join(s.path, ...old.rel.split('/')), { force: true });
       // Zu sehen ist immer die bearbeitete Fassung, das Original bleibt daneben liegen
       if (kind === 'edited' && IMG.has(ext)) try {
         const d = await this.makeThumbs(dest, ext, r.id);
@@ -228,7 +229,7 @@ export class Photos {
       return { id: r.id, duplicate: false, size };
     } catch (e) { await fs.rm(tmp, { force: true }); throw e; } });
   }
-  have(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.one('SELECT 1 FROM photos WHERE hash = ? AND owner = ?', h, u.id)); }
+  have(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.one('SELECT 1 FROM photos WHERE hash = ? AND owner = ? AND broken = 0', h, u.id)); }
   /** Immer nur einer gleichzeitig je Schlüssel. Sonst legen zwei gleiche Uploads im selben Moment dieselbe Datei doppelt ab. */
   private locks = new Map<string, Promise<unknown>>();
   private async once<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -275,8 +276,15 @@ export class Photos {
   }
   private async keep(u: NidoUser, s: StorageSource, clean: string, takenAt: number | undefined, tmp: string, hash: string, size: number) {
     const ext = extname(clean).toLowerCase();
-    const dup = this.db.one<{ id: string; deleted: number | null }>('SELECT id, deleted FROM photos WHERE hash = ? AND owner = ?', hash, u.id);
+    const dup = this.db.one<Row & { broken: number }>('SELECT * FROM photos WHERE hash = ? AND owner = ? ORDER BY broken', hash, u.id);
     if (dup) {
+      if (dup.broken) {
+        // Die Datei auf der Platte war beschädigt, hier kommt das heile Original
+        const full = join(this.st.source(dup.source).path, ...dup.rel.split('/'));
+        await fs.mkdir(dirname(full), { recursive: true }); await fs.rename(tmp, full);
+        this.db.run('UPDATE photos SET broken = 0, size = ?, mtime = ? WHERE id = ?', size, Math.round((await fs.stat(full)).mtimeMs), dup.id);
+        return { id: dup.id, duplicate: true };
+      }
       await fs.rm(tmp, { force: true });
       return { id: dup.id, duplicate: true };
     }
@@ -382,6 +390,34 @@ export class Photos {
       photos: rows.map((r) => ({ ...this.toPhoto(r), hash: r.hash ?? undefined, editedName: r.editedRel ? basename(r.editedRel) : undefined, v: `${r.mtime.toString(36)}${r.thumb}${r.edited?.slice(0, 8) ?? ''}` })),
       gone: log.filter((l) => !have.has(l.photo_id)).map((l) => l.photo_id)
     };
+  }
+  /**
+   * Liest die Originale wirklich von der Platte und vergleicht sie mit ihrer Prüfsumme. Erst danach darf eine App das Original auf dem Handy löschen.
+   * Zurück kommen nur Fotos, die heil und nicht im Papierkorb sind, samt der Teile, die ebenfalls heil daneben liegen.
+   */
+  async verify(u: NidoUser, hashes: string[]) {
+    const safe: Array<{ hash: string; parts: string[] }> = [];
+    // „kaputt“ nur, wenn es sicher ist. Ist die Platte gerade weg oder ein Lesefehler im Spiel, heißt es „weiß nicht“.
+    const look = async (source: string, rel: string, hash: string): Promise<'heil' | 'kaputt' | 'weiß nicht'> => {
+      const s = this.st.sources().find((x) => x.id === source), full = s && join(s.path, ...rel.split('/')); if (!full) return 'weiß nicht';
+      try { const h = createHash('sha256'); for await (const c of createReadStream(full)) h.update(c as Buffer); return h.digest('hex') === hash ? 'heil' : 'kaputt'; }
+      catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' && existsSync(dirname(full)) ? 'kaputt' : 'weiß nicht'; }
+    };
+    for (const hash of hashes) {
+      const r = this.db.one<Row>('SELECT * FROM photos WHERE hash = ? AND owner = ? AND deleted IS NULL', hash, u.id);
+      if (!r) continue;
+      const main = await look(r.source, r.rel, hash);
+      // Wer fragt, hat das Original noch. Ab jetzt gilt es als fehlend, dann schickt die App es neu und ersetzt die kaputte Datei.
+      if (main === 'kaputt') this.db.run('UPDATE photos SET broken = 1 WHERE id = ?', r.id);
+      if (main !== 'heil') continue;
+      const parts: string[] = [];
+      for (const p of this.db.all<PartRow>('SELECT * FROM photo_parts WHERE photo_id = ?', r.id)) {
+        const x = await look(p.source, p.rel, p.hash);
+        if (x === 'heil') parts.push(p.kind); else if (x === 'kaputt') this.db.run("UPDATE photo_parts SET hash = '' WHERE photo_id = ? AND kind = ?", r.id, p.kind);
+      }
+      safe.push({ hash, parts });
+    }
+    return safe;
   }
   /** Standbild und Länge eines Videos. Der Server selbst kann Videos nicht öffnen, die App schon. */
   async poster(u: NidoUser, id: string, duration: number | undefined, req: IncomingMessage) {
