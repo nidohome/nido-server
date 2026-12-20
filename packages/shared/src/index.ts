@@ -269,11 +269,13 @@ export interface PhotoBackupConfig {
   keepDays: number;
   /** Einmal im Monat alles lesen und auf Schäden prüfen */
   verify: boolean;
+  /** Wird über eigene Wege ein- und ausgeschaltet, weil ein Passwort dazugehört */
+  encrypt: boolean;
 }
 export interface PhotoBackup {
   config: PhotoBackupConfig;
-  job: { kind: 'copy' | 'verify' | 'restore'; done: number; total: number; bytes: number } | null;
-  ready: boolean; files: number; bytes: number; free: number; sameDisk: boolean;
+  job: { kind: 'copy' | 'verify' | 'restore' | 'convert'; done: number; total: number; bytes: number } | null;
+  ready: boolean; /** Verschlüsselt, und dieser Server braucht erst das Passwort */ locked: boolean; /** Vorhandenes ist noch nicht umgestellt */ converting: boolean; files: number; bytes: number; free: number; sameDisk: boolean;
   okAt: number; at: number; text: string; errors: string[];
   /** So viele Originale fehlen auf einmal. Das Backup fasst dann nichts an, bis jemand entscheidet. */
   lost: number;

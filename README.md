@@ -81,7 +81,10 @@ npm run typecheck               Typen prüfen
 
 Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fotos und Dateien auf eine zweite Platte oder ein eingebundenes anderes NAS. Ziel, Umfang, Zeitplan, Aufbewahrung und Prüfung sind wählbar. Wer schon anders sichert, lässt es aus.
 
-- Im Ziel liegen normale Ordner und Dateien, dazu eine Anleitung zum Wiederherstellen. Verschlüsselt ist das Backup nicht.
+- Im Ziel liegen normale Ordner und Dateien, dazu eine Anleitung zum Wiederherstellen.
+- Auf Wunsch verschlüsselt, mit eigenem Passwort und Ersatzcode. Dann sind auch Namen, Alben und Konten nicht lesbar. Sichtbar bleiben Anzahl, ungefähre Größe und Zeitpunkt der Dateien. Einschalten, Ausschalten und ein neues Passwort gehen jederzeit, Vorhandenes stellt Nido beim nächsten Lauf um.
+- Verschlüsselt wird jede Datei einzeln mit AES-256-GCM, das Passwort schützt scrypt. Das Format steht in `server/src/storage/vault.ts`. `Nido-Backup öffnen.html` auf der Platte öffnet alles im Browser, ohne Nido und ohne Internet.
+- Den Schlüssel merkt sich der Server in `backup-key.json` im Datenordner. Er steht in keiner Sicherung der Datenbank. Ein neu aufgesetzter Server fragt nach dem Passwort.
 - Ist die Platte nicht da, schreibt Nido nichts und versucht es jede Stunde wieder.
 - Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts, bis jemand entscheidet.
 

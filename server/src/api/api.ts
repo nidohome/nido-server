@@ -245,6 +245,9 @@ export function routes(r: Router, s: Services) {
   r.add('admin', 'POST /api/photo-backup/run', async (c) => { const b = await c.json(); await background(mir().run(b.accept === true)); });
   r.add('admin', 'POST /api/photo-backup/verify', () => background(mir().verifyNow()));
   r.add('admin', 'POST /api/photo-backup/restore', async (c) => { await background(mir().restore()); hub.audit(c.who, 'Foto-Backup', 'Fehlendes zurückgeholt'); });
+  r.add('admin', 'POST /api/photo-backup/encrypt', async (c) => { const code = await mir().encrypt(str((await c.json()).password, 'Passwort', 200, 10)); hub.audit(c.who, 'Foto-Backup', 'Passwort fürs Backup festgelegt'); return { code }; });
+  r.add('admin', 'POST /api/photo-backup/decrypt', async (c) => { await mir().decrypt(); hub.audit(c.who, 'Foto-Backup', 'Verschlüsselung ausgeschaltet'); });
+  r.add('admin', 'POST /api/photo-backup/unlock', async (c) => { await mir().unlock(str((await c.json()).secret, 'Passwort', 200)); hub.audit(c.who, 'Foto-Backup', 'entsperrt'); });
   r.add('admin', 'POST /api/photo-backup/stop', () => { mir().stop(); });
 
   // ---- Speicher ----

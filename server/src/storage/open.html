@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; form-action 'none'; base-uri 'none'">
+<title>Nido-Backup öffnen</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f3ee; --card: #fff; --ink: #221e19; --dim: #6d655b; --line: #e2dcd2; --accent: #b4641f; --on: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #171512; --card: #221f1b; --ink: #f2ede5; --dim: #a69d91; --line: #38332c; --accent: #f0b35c; --on: #221a0e; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 20px 80px; display: grid; gap: 20px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0; } h2 { font-size: 18px; margin: 0; } p { margin: 0; }
+  .dim { color: var(--dim); font-size: 14px; } .err { color: #c43c2e; } [hidden] { display: none !important; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 14px; }
+  input[type=password], input[type=search], input[type=text] { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+  button { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  button.main { background: var(--accent); border-color: var(--accent); color: var(--on); } button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  ul { list-style: none; margin: 0; padding: 0; } li { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  li div { flex: 1; min-width: 0; overflow-wrap: anywhere; } li button { min-height: 36px; padding: 0 12px; }
+  progress { width: 100%; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div><h1>Nido-Backup öffnen</h1><p class="dim">Diese Seite arbeitet nur in deinem Browser und braucht kein Internet. Sie schickt nichts weg und ändert nichts am Backup.</p></div>
+  <section id="one"><h2>1. Backup auswählen</h2><p class="dim">Wähle den Ordner „Nido-Backup“ aus, in dem diese Seite liegt. Fragt der Browser, ob du die Dateien „hochladen“ willst, ist nur das Lesen gemeint.</p>
+    <div class="row"><button class="main" id="pick">Ordner auswählen</button><input type="file" id="files" webkitdirectory multiple hidden></div><p id="found" class="dim" role="status"></p></section>
+  <section id="two" hidden><h2>2. Entsperren</h2><form id="form" style="display:grid;gap:12px"><label for="pw">Passwort oder Ersatzcode</label><input type="password" id="pw" autocomplete="off"><label class="row"><input type="checkbox" id="show"> Anzeigen</label><div class="row"><button class="main" id="go">Öffnen</button></div></form></section>
+  <section id="three" hidden><h2 id="sum"></h2>
+    <div class="row"><button class="main" id="all">Alles entschlüsselt speichern</button><button id="admin">Konten für neuen Server speichern</button></div><p class="dim" id="hint"></p>
+    <label class="row"><input type="checkbox" id="old"> Auch frühere Fassungen zeigen</label>
+    <input type="search" id="q" placeholder="Name oder Ordner suchen" aria-label="Suchen"><ul id="list"></ul><p class="dim" id="more"></p></section>
+  <progress id="bar" hidden></progress><p id="msg" role="alert"></p>
+</main>
+<script id="core">
+// Dieselben Regeln wie in Nido, siehe vault.ts
+const NidoBackup = (() => {
+  const enc = new TextEncoder(), dec = new TextDecoder(), S = crypto.subtle, CHUNK = 1048576, TAG = 16, META = 1, PART = 2, LAST = 3;
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const pbkdf2 = async (pw, salt, len) => new Uint8Array(await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 1 }, await S.importKey('raw', pw, 'PBKDF2', false, ['deriveBits']), len * 8));
+  // scrypt, weil es Ausprobieren viel teurer macht. Browser bringen es nicht mit.
+  async function scrypt(pw, salt, N, r, len, tick) {
+    const size = 32 * r, B = await pbkdf2(pw, salt, 128 * r), dv = new DataView(B.buffer), X = new Uint32Array(size), Y = new Uint32Array(size), T = new Uint32Array(16), V = new Uint32Array(size * N);
+    for (let i = 0; i < size; i++) X[i] = dv.getUint32(i * 4, true);
+    const x = new Uint32Array(16), rot = (a, b) => (a << b) | (a >>> (32 - b));
+    const q = (a, b, c, d) => { x[b] ^= rot(x[a] + x[d], 7); x[c] ^= rot(x[b] + x[a], 9); x[d] ^= rot(x[c] + x[b], 13); x[a] ^= rot(x[d] + x[c], 18); };
+    const mix = () => {
+      T.set(X.subarray(size - 16));
+      for (let i = 0; i < 2 * r; i++) {
+        for (let j = 0; j < 16; j++) T[j] ^= X[i * 16 + j];
+        x.set(T);
+        for (let k = 0; k < 4; k++) { q(0, 4, 8, 12); q(5, 9, 13, 1); q(10, 14, 2, 6); q(15, 3, 7, 11); q(0, 1, 2, 3); q(5, 6, 7, 4); q(10, 11, 8, 9); q(15, 12, 13, 14); }
+        for (let j = 0; j < 16; j++) T[j] += x[j];
+        Y.set(T, ((i >> 1) + (i & 1 ? r : 0)) * 16);
+      }
+      X.set(Y);
+    };
+    for (let i = 0; i < N; i++) { V.set(X, i * size); mix(); if (tick && i % 8192 === 0) await tick(); }
+    for (let i = 0; i < N; i++) { const j = X[size - 16] & (N - 1), o = j * size; for (let k = 0; k < size; k++) X[k] ^= V[o + k]; mix(); if (tick && i % 8192 === 0) await tick(); }
+    for (let i = 0; i < size; i++) dv.setUint32(i * 4, X[i], true);
+    return pbkdf2(pw, B, len);
+  }
+  const iv = (kind, i = 0) => { const b = new Uint8Array(12); b[0] = kind; new DataView(b.buffer).setUint32(8, i); return b; };
+  const aes = (raw) => S.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  const open = async (key, n, box) => { try { return new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: n }, key, box)); } catch { throw new Error('Die Datei ist beschädigt oder unvollständig'); } };
+  async function unlock(info, secret, tick) {
+    if (info.v !== 1 || info.n !== 131072) throw new Error('Dieses Backup stammt von einer neueren Version von Nido. Nimm die Seite, die im Backup liegt.');
+    const pw = secret.normalize('NFKC').trim(), code = secret.toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
+    for (const [w, s] of [[info.password, pw], [info.code, code]]) if (s) { const key = await aes(await scrypt(enc.encode(s), b64(w.salt), info.n, 8, 32, tick)); try { return await open(key, iv(META), b64(w.box)); } catch {} }
+    throw new Error('Das Passwort oder der Ersatzcode stimmt nicht');
+  }
+  const bytes = async (file, a, b) => new Uint8Array(await file.slice(a, b).arrayBuffer());
+  async function head(master, file) {
+    const h = await bytes(file, 0, 44); if (h.length < 44 || dec.decode(h.subarray(0, 8)) !== 'NIDOBK01') throw new Error('Das ist keine verschlüsselte Datei von Nido');
+    const len = new DataView(h.buffer).getUint32(40); if (len > 65536) throw new Error('Die Datei ist beschädigt');
+    const raw = await S.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: h.slice(8, 40), info: enc.encode('nido-backup-file') }, await S.importKey('raw', master, 'HKDF', false, ['deriveBits']), 256), key = await aes(raw);
+    return { key, at: 44 + len, meta: JSON.parse(dec.decode(await open(key, iv(META), await bytes(file, 44, 44 + len)))) };
+  }
+  async function* content(master, file) {
+    const { key, at } = await head(master, file), step = CHUNK + TAG;
+    for (let i = 0, pos = at; ; i++, pos += step) { const last = pos + step >= file.size; yield await open(key, iv(last ? LAST : PART, i), await bytes(file, pos, pos + step)); if (last) return; }
+  }
+  return { unlock, content, meta: async (master, file) => (await head(master, file)).meta };
+})();
+</script>
+<script>
+const $ = (id) => document.getElementById(id), n = (x) => x.toLocaleString('de-DE'), pause = () => new Promise((r) => setTimeout(r));
+let info = null, sealed = [], master = null, items = [];
+const say = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? 'err' : ''; };
+const bar = (v, max) => { $('bar').hidden = v === null; if (v === undefined) $('bar').removeAttribute('value'); else if (v !== null) { $('bar').max = max; $('bar').value = v; } };
+const work = async (fn) => { const b = [...document.querySelectorAll('button')]; b.forEach((x) => { x.disabled = true; }); say(''); try { await fn(); } catch (e) { if (e.name !== 'AbortError') say(e.message || String(e), true); } finally { b.forEach((x) => { x.disabled = false; }); bar(null); } };
+
+async function* walk(dir, path) { for await (const h of dir.values()) { const p = path ? `${path}/${h.name}` : h.name; if (h.kind === 'directory') yield* walk(h, p); else if (/\.nido$|\.json$/.test(h.name)) yield { path: p, get: () => h.getFile() }; } }
+async function take(list) {
+  const root = (p) => p.slice(0, Math.max(0, p.lastIndexOf('/') + 1)), marks = list.filter((f) => /(^|\/)(\.nido-backup|Schlüssel)\.json$/.test(f.path.normalize('NFC')));
+  info = null;
+  for (const m of marks) try { const j = JSON.parse(await (await m.get()).text()), v = j.vault || j; if (v.password && v.code) { info = v; break; } } catch {}
+  sealed = list.filter((f) => f.path.endsWith('.nido'));
+  if (!info || !sealed.length) { $('found').textContent = 'Hier liegt kein verschlüsseltes Nido-Backup. Wähle den Ordner „Nido-Backup“ selbst aus.'; return; }
+  $('found').textContent = `Gefunden: ${n(sealed.length)} verschlüsselte Dateien`; $('two').hidden = false; $('pw').focus();
+}
+$('pick').onclick = () => {
+  if (!window.showDirectoryPicker) { $('files').click(); return; }
+  void work(async () => { const d = await showDirectoryPicker({ id: 'nido-backup' }); bar(); const l = []; for await (const f of walk(d, '')) l.push(f); await take(l); });
+};
+$('files').onchange = () => void work(() => take([...$('files').files].map((f) => ({ path: f.webkitRelativePath, get: async () => f }))));
+$('show').onchange = () => { $('pw').type = $('show').checked ? 'text' : 'password'; };
+$('form').onsubmit = (e) => {
+  e.preventDefault();
+  void work(async () => {
+    say('Passwort wird geprüft …'); bar(); await pause(); master = await NidoBackup.unlock(info, $('pw').value, pause);
+    say('Namen werden gelesen …'); items = []; let done = 0, broken = 0;
+    for (const s of sealed) {
+      if (done++ % 50 === 0) { bar(done, sealed.length); await pause(); }
+      try { const m = await NidoBackup.meta(master, await s.get()), o = /(?:^|\/)Frühere Fassungen\/([^/]+)\//.exec(s.path.normalize('NFC')); items.push({ ...m, old: o ? o[1] : '', get: s.get }); } catch { broken++; }
+    }
+    items.sort((a, b) => a.path.localeCompare(b.path, 'de'));
+    $('one').hidden = $('two').hidden = true; $('three').hidden = false; $('pw').value = '';
+    const cur = items.filter((i) => !i.old && !i.path.startsWith('Verwaltung/')).length;
+    $('sum').textContent = `${n(cur)} ${cur === 1 ? 'Datei' : 'Dateien'} im Backup`;
+    $('all').hidden = !window.showDirectoryPicker; $('admin').hidden = !items.some((i) => i.path.startsWith('Verwaltung/'));
+    $('hint').textContent = window.showDirectoryPicker ? 'Beim Speichern wählst du einen Ordner mit genug Platz. Die Ordner darin sehen aus wie früher auf dem Server.' : 'Dieser Browser kann nur einzelne Dateien speichern. Für alles auf einmal öffne die Seite in Chrome oder Edge.';
+    say(broken ? `${n(broken)} ${broken === 1 ? 'Datei ist' : 'Dateien sind'} beschädigt und lassen sich nicht öffnen.` : '', true); draw();
+  });
+};
+const shown = () => { const q = $('q').value.trim().toLowerCase(); return items.filter((i) => !i.path.startsWith('Verwaltung/') && (!i.old || $('old').checked) && (!q || i.path.normalize('NFC').toLowerCase().includes(q.normalize('NFC')))); };
+function draw() {
+  const l = shown(); $('list').replaceChildren(...l.slice(0, 200).map((i) => {
+    const li = document.createElement('li'), d = document.createElement('div'), p = document.createElement('p'), s = document.createElement('p'), b = document.createElement('button'), at = i.path.lastIndexOf('/');
+    p.textContent = i.path.slice(at + 1); s.className = 'dim'; s.textContent = `${i.path.slice(0, at)}${i.old ? `, frühere Fassung vom ${i.old.slice(0, 10)}` : ''}`; b.textContent = 'Speichern'; b.setAttribute('aria-label', `${p.textContent} speichern`); b.onclick = () => void work(() => save(i, p.textContent)); d.append(p, s); li.append(d, b); return li;
+  })); $('more').textContent = l.length > 200 ? `Die ersten 200 von ${n(l.length)}. Suche, um andere zu finden.` : l.length ? '' : 'Nichts gefunden.';
+}
+$('q').oninput = draw; $('old').onchange = draw;
+async function save(i, name) {
+  const parts = []; let got = 0; for await (const c of NidoBackup.content(master, await i.get())) { parts.push(new Blob([c])); bar((got += c.length), i.size || 1); }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts)); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); say(`„${name}“ ist gespeichert.`);
+}
+$('admin').onclick = () => void work(async () => { const a = items.filter((i) => i.path.startsWith('Verwaltung/') && i.path.endsWith('.db')).at(-1); await save(a, 'restore.db'); say('„restore.db“ ist gespeichert. Lege die Datei in den Datenordner des neuen Servers, bevor du ihn startest.'); });
+$('all').onclick = () => void work(async () => {
+  const to = await showDirectoryPicker({ id: 'nido-ziel', mode: 'readwrite' }), l = items.filter((i) => !i.old || $('old').checked), bad = []; let done = 0;
+  for (const i of l) {
+    bar(done++, l.length); say(`${n(done)} von ${n(l.length)}`);
+    try {
+      const t = [...(i.old ? ['Frühere Fassungen', i.old] : []), ...i.path.split('/')], name = t.pop(); let d = to; for (const x of t) d = await d.getDirectoryHandle(x, { create: true });
+      const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+      try { for await (const c of NidoBackup.content(master, await i.get())) await w.write(c); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
+    } catch (e) { if (e.name === 'QuotaExceededError') throw new Error('Im gewählten Ordner ist kein Platz mehr'); bad.push(i.path); }
+  }
+  say(bad.length ? `${n(l.length - bad.length)} gespeichert, ${n(bad.length)} nicht: ${bad.slice(0, 5).join(', ')}` : `Fertig, alle ${n(l.length)} Dateien sind gespeichert.`, bad.length > 0);
+});
+</script>
+</body>
+</html>

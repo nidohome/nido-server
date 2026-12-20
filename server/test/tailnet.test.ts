@@ -32,7 +32,7 @@ test('Aus, bis es jemand einschaltet. Nur Admins', { skip }, async () => {
 });
 test('Einschalten, anmelden, verbunden', { skip }, async () => {
   await admin.ok('PATCH', '/api/tailnet', { on: true }); assert.equal((await st()).state, 'starting');
-  await until(() => calls().includes('cli up'), 5000, 'up'); assert.match(calls(), /--tun=nido-ts/); assert.ok(!calls().includes('userspace')); assert.match(calls(), /--hostname=nido-testhaus --accept-dns=false --accept-routes=false --netfilter-mode=off/);
+  await until(() => calls().includes('cli up') && calls().includes('daemon'), 5000, 'up'); assert.match(calls(), /--tun=nido-ts/); assert.ok(!calls().includes('userspace')); assert.match(calls(), /--hostname=nido-testhaus --accept-dns=false --accept-routes=false --netfilter-mode=off/);
   put({ BackendState: 'NeedsLogin', AuthURL: 'https://login.tailscale.com/a/abc123' }); let x = await st(); assert.equal(x.state, 'login'); assert.equal(x.authUrl, 'https://login.tailscale.com/a/abc123'); assert.match(x.qr, /<svg/); assert.deepEqual((await ben.ok('GET', '/api/reach')).away, []);
   // Nur echte Anmeldeadressen kommen als Link in die Verwaltung
   put({ BackendState: 'NeedsLogin', AuthURL: 'javascript:alert(1)' }); assert.equal((await st()).authUrl, '');

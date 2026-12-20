@@ -4,6 +4,15 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Foto-Backup verschlüsseln
+
+- Das Backup lässt sich mit einem eigenen Passwort verschlüsseln, damit eine verlorene oder gestohlene Platte nichts verrät. Dazu gibt
+  es einen Ersatzcode, falls das Passwort weg ist (`server/src/storage/vault.ts`, `server/src/storage/mirror.ts`).
+- Vorhandenes wird umgestellt, auch frühere Fassungen und die Datenbank. Jede alte Datei verschwindet erst, wenn die neue geprüft ist.
+  Eine Unterbrechung schadet nicht.
+- Auf der Platte liegt eine Seite, die das Backup in jedem Browser öffnet, ohne Nido (`server/src/storage/open.html`).
+- Ein neu aufgesetzter Server zeigt das Backup als gesperrt und fragt nach Passwort oder Ersatzcode (`admin/src/photo-backup.tsx`).
+
 ## 2026-12-20 · Live-Album für Feiern
 
 - Diashow für Fernseher und Beamer zu jedem geteilten Link: Neue Fotos erscheinen nach wenigen Sekunden, Gelöschtes verschwindet.
