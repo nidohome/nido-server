@@ -4,6 +4,12 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Geteilte Alben für die App
+
+- Neue Anfragen für Alben: alle Fotos samt Besitzer, Leute zum Teilen und Album verlassen (`server/src/storage/photos.ts`).
+- Wer ein geteiltes Album verlässt oder herausgenommen wird, dessen Fotos verschwinden aus diesem Album.
+- Auf dem iPhone ausgeblendete Fotos nimmt der Server aus allen Alben und Foto-Links, damit andere sie nicht mehr sehen.
+
 ## 2026-12-20 · Foto-Links von überall
 
 - Foto-Links gehen auf Wunsch auch außerhalb des WLANs, über Tailscale Funnel und ohne Portfreigabe. Gäste brauchen weder App noch

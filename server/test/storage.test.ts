@@ -133,6 +133,18 @@ test('Platz der eigenen Fotos, getrennt nach Art und Papierkorb', async () => {
   await ben.ok('POST', '/api/photos/trash', { ids: [id], on: true }); const gone = await ben.ok('GET', '/api/photos/space'); assert.equal(gone.photos.bytes, before.photos.bytes); assert.equal(gone.trash.bytes, before.trash.bytes + a.length);
   assert.deepEqual((await admin.ok('GET', '/api/photos/space')).photos, other.photos); await ben.ok('POST', '/api/photos/purge', { ids: [id] });
 });
+test('Geteiltes Album: beisteuern, verlassen, herausnehmen, ausblenden', async () => {
+  const me = (await admin.ok('GET', '/api/snapshot')).me.id, put = async (who: App, c: string) => (await who.ok('PUT', `/api/photos?name=${c.slice(1)}.jpg`, new Uint8Array(await jpg(c, '2022:02:02 10:00:00')))).id;
+  const x = await put(admin, '#0a1b2c'), y = await put(ben, '#c2b1a0'), z = await put(admin, '#0f0f9f'), { id } = await admin.ok('POST', '/api/albums', { name: 'Garten' }), all = async (w: App) => (await w.ok('GET', `/api/albums/${id}/photos`)).photos.map((p: any) => p.id).sort();
+  assert.ok((await admin.ok('GET', '/api/albums/people')).some((p: any) => p.id === benId)); await admin.ok('PATCH', `/api/albums/${id}`, { add: [x, z] }); assert.equal((await ben.req('GET', `/api/albums/${id}/photos`)).status, 404);
+  await admin.ok('PATCH', `/api/albums/${id}`, { sharedWith: [benId] }); await ben.ok('PATCH', `/api/albums/${id}`, { add: [y] }); assert.deepEqual(await all(admin), [x, y, z].sort()); assert.deepEqual(await all(ben), [x, y, z].sort());
+  const v = await ben.ok('GET', `/api/albums/${id}/photos`); assert.equal(v.ownerId, me); assert.equal(v.people.length, 2); assert.ok(v.photos.every((p: any) => p.v && p.ownerId)); assert.equal((await admin.ok('GET', '/api/albums')).find((a: any) => a.id === id).guests, 1);
+  const link = await admin.ok('POST', '/api/photos/links', { name: 'l', ids: [x, z], hours: 1, download: true }); await ben.ok('POST', '/api/photos/conceal', { ids: [x] }); assert.equal((await all(admin)).length, 3, 'nur eigene Fotos');
+  await admin.ok('POST', '/api/photos/conceal', { ids: [x] }); assert.deepEqual(await all(ben), [y, z].sort()); assert.equal((await ben.req('GET', `/api/photos/${x}/preview`)).status, 404); assert.equal((await admin.ok('GET', '/api/photos/links')).find((l: any) => l.id === link.id).count, 1);
+  assert.equal((await admin.req('POST', `/api/albums/${id}/leave`, {})).status, 400); await ben.ok('POST', `/api/albums/${id}/leave`, {}); assert.deepEqual(await all(admin), [z]); assert.equal((await ben.req('GET', `/api/photos/${z}/preview`)).status, 404);
+  await admin.ok('PATCH', `/api/albums/${id}`, { sharedWith: [benId] }); await ben.ok('PATCH', `/api/albums/${id}`, { add: [y] }); await admin.ok('PATCH', `/api/albums/${id}`, { sharedWith: [] }); assert.deepEqual(await all(admin), [z], 'mit Ben gehen auch seine Fotos');
+  await admin.ok('DELETE', `/api/photos/links/${link.id}`); await admin.ok('DELETE', `/api/albums/${id}`);
+});
 test('Media erkennt Serien und merkt sich die Stelle', async () => {
   await ben.ok('POST', '/api/media/scan', {}); const m = (await ben.ok('GET', '/api/media')).find((x: any) => x.kind === 'episode'); assert.equal(m.group, 'Dark'); assert.equal(m.episode, 2); assert.equal(m.title, 'Lügen');
   await ben.ok('POST', `/api/media/${m.id}/progress`, { sec: 42 }); assert.equal((await ben.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 42); assert.equal((await admin.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 0);

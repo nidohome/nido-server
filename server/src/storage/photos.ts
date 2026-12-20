@@ -30,6 +30,9 @@ export interface SyncChange { epoch: string; favorites: { add: string[]; remove:
 
 sharp.cache({ memory: 48 }); sharp.concurrency(2);
 
+/** Ändert sich, sobald die Vorschau eine andere ist */
+const versionOf = (r: Row & { edited: string | null }) => `${r.mtime.toString(36)}${r.thumb}${r.edited?.slice(0, 8) ?? ''}`;
+
 export class Photos {
   private db: Db; private hub: Hub; private st: Storage; private thumbs: string;
   private scanning: Promise<void> | null = null;
@@ -371,12 +374,13 @@ export class Photos {
     return a;
   }
   albums(u: NidoUser): Album[] {
-    return this.db.all<AlbumRow & { n: number; auto: string | null; oname: string | null }>(`SELECT a.*, (SELECT name FROM users WHERE id = a.owner) oname,
+    return this.db.all<AlbumRow & { n: number; guests: number; auto: string | null; oname: string | null }>(`SELECT a.*, (SELECT name FROM users WHERE id = a.owner) oname,
       (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL) n,
+      (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL AND p.owner NOT IN ('', a.owner)) guests,
       coalesce((SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL AND p.thumb = 1 AND p.id = a.cover),
         (SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = a.id AND p.deleted IS NULL AND p.thumb = 1 ORDER BY p.taken DESC LIMIT 1)) auto
       FROM albums a WHERE a.owner = ? OR EXISTS (SELECT 1 FROM json_each(a.shared) WHERE value = ?) ORDER BY a.updated DESC`, u.id, u.id)
-      .map((a) => ({ id: a.id, name: a.name, ownerId: a.owner, ownerName: a.oname || '', sharedWith: JSON.parse(a.shared), count: a.n, coverId: a.auto ?? undefined, updatedAt: a.updated }));
+      .map((a) => ({ id: a.id, name: a.name, ownerId: a.owner, ownerName: a.oname || '', sharedWith: JSON.parse(a.shared), count: a.n, guests: a.guests, coverId: a.auto ?? undefined, updatedAt: a.updated }));
   }
   createAlbum(u: NidoUser, name: string) {
     const id = uid();
@@ -390,7 +394,10 @@ export class Photos {
     if (b.name) this.db.run('UPDATE albums SET name = ? WHERE id = ?', b.name, id);
     if (b.sharedWith) {
       const ok = new Set(this.hub.auth.users().filter((x) => x.role !== 'guest').map((x) => x.id));
-      this.db.run('UPDATE albums SET shared = ? WHERE id = ?', JSON.stringify(b.sharedWith.filter((x) => ok.has(x) && x !== a.owner)), id);
+      const now = b.sharedWith.filter((x) => ok.has(x) && x !== a.owner);
+      this.db.run('UPDATE albums SET shared = ? WHERE id = ?', JSON.stringify(now), id);
+      // Wer nicht mehr dabei ist, dessen Fotos sollen die anderen auch nicht mehr sehen
+      for (const x of JSON.parse(a.shared) as string[]) if (!now.includes(x)) this.takeOut(id, x);
     }
     const v = this.visible(u);
     for (const pid of b.add || []) {
@@ -420,7 +427,7 @@ export class Photos {
       epoch: this.epoch, reset, rev: last, more: log.length === limit,
       // `missing`: Datei oder ein Teil davon fehlt hier, wer das Original hat, soll es neu schicken
       // `v` ändert sich, sobald die Vorschau eine andere ist
-      photos: rows.map((r) => ({ ...this.toPhoto(r), hash: r.hash ?? undefined, missing: Boolean(r.missing || r.broken || r.partGone) || undefined, editedName: r.editedRel ? basename(r.editedRel) : undefined, v: `${r.mtime.toString(36)}${r.thumb}${r.edited?.slice(0, 8) ?? ''}` })),
+      photos: rows.map((r) => ({ ...this.toPhoto(r), hash: r.hash ?? undefined, missing: Boolean(r.missing || r.broken || r.partGone) || undefined, editedName: r.editedRel ? basename(r.editedRel) : undefined, v: versionOf(r) })),
       gone: log.filter((l) => !have.has(l.photo_id)).map((l) => l.photo_id)
     };
   }
@@ -509,6 +516,28 @@ export class Photos {
     if (c.albums.length || c.deleted.length) this.hub.emit({ type: 'changed', what: 'albums' });
     if (c.favorites.add.length || c.favorites.remove.length) this.changed();
     return { albums: ids, missing: [...missing] };
+  }
+  private takeOut(album: string, user: string) { this.db.run('DELETE FROM album_photos WHERE album_id = ? AND photo_id IN (SELECT id FROM photos WHERE owner = ?)', album, user); }
+  /** Ein geteiltes Album verlassen, samt der eigenen Fotos darin */
+  leaveAlbum(u: NidoUser, id: string) {
+    const a = this.album(u, id); if (a.owner === u.id) throw bad('Das ist dein eigenes Album');
+    this.db.tx(() => { this.db.run('UPDATE albums SET shared = ?, updated = ? WHERE id = ?', JSON.stringify((JSON.parse(a.shared) as string[]).filter((x) => x !== u.id)), Date.now(), id); this.takeOut(id, u.id); });
+    this.hub.emit({ type: 'changed', what: 'albums' });
+  }
+  /** Alles in einem Album, das man sehen darf, und von wem es ist */
+  albumPhotos(u: NidoUser, id: string) {
+    const a = this.album(u, id), users = this.hub.auth.users();
+    const rows = this.db.all<Row & { edited: string | null; editedRel: string | null }>(`SELECT p.*, (SELECT group_concat(kind) FROM photo_parts WHERE photo_id = p.id) parts, (SELECT hash FROM photo_parts WHERE photo_id = p.id AND kind = 'edited') edited, (SELECT rel FROM photo_parts WHERE photo_id = p.id AND kind = 'edited') editedRel
+      FROM album_photos ap JOIN photos p ON p.id = ap.photo_id WHERE ap.album_id = ? AND p.deleted IS NULL ORDER BY p.taken DESC, p.id`, id);
+    return { name: a.name, ownerId: a.owner, people: users.filter((x) => x.id === a.owner || (JSON.parse(a.shared) as string[]).includes(x.id)).map((x) => ({ id: x.id, name: x.name })),
+      photos: rows.map((r) => ({ ...this.toPhoto(r), favorite: false, editedName: r.editedRel ? basename(r.editedRel) : undefined, v: versionOf(r) })) };
+  }
+  /** Mit wem man teilen kann */
+  albumPeople(u: NidoUser) { return this.hub.auth.users().filter((x) => x.id !== u.id && x.role !== 'guest').map((x) => ({ id: x.id, name: x.name, wall: x.role === 'wall' })); }
+  /** Auf dem Handy ausgeblendet: Diese Fotos sollen andere nirgends mehr sehen, weder in Alben noch über Links */
+  conceal(u: NidoUser, ids: string[]) {
+    this.db.tx(() => { for (const id of ids) if (this.db.one('SELECT 1 FROM photos WHERE id = ? AND owner = ?', id, u.id)) { this.db.run('DELETE FROM album_photos WHERE photo_id = ?', id); this.db.run('DELETE FROM photo_link_items WHERE photo_id = ?', id); } });
+    this.hub.emit({ type: 'changed', what: 'albums' });
   }
   deleteAlbum(u: NidoUser, id: string) {
     if (this.album(u, id).owner !== u.id) throw forbidden('Das darf nur, wem das Album gehört');

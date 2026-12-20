@@ -391,6 +391,10 @@ export function routes(r: Router, s: Services) {
     const b = await c.json(), l = (k: string) => (b[k] === undefined ? undefined : strList(b[k], k));
     photos.updateAlbum(c.who.user, c.params[0], { name: optStr(b.name, 'Name', 80), sharedWith: l('sharedWith'), add: l('add'), remove: l('remove') });
   });
+  r.add('member', 'GET /api/albums/people', (c) => photos.albumPeople(c.who.user));
+  r.add('member', 'GET /api/albums/:id/photos', (c) => photos.albumPhotos(c.who.user, c.params[0]));
+  r.add('member', 'POST /api/albums/:id/leave', (c) => photos.leaveAlbum(c.who.user, c.params[0]));
+  r.add('member', 'POST /api/photos/conceal', async (c) => photos.conceal(c.who.user, ids(await c.json())));
   r.add('member', 'DELETE /api/albums/:id', (c) => photos.deleteAlbum(c.who.user, c.params[0]));
 
   // ---- Nido Media ----
