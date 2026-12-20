@@ -4,6 +4,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import type { Role } from '@nido/shared';
 import type { Auth, Who } from '../core/auth.ts';
 import type { Config } from '../core/config.ts';
+import { guestIp } from '../network/funnel.ts';
 import { HOME_PATH, type Link, STORAGE_PATH } from '../network/link.ts';
 import { MIME, sendStatic } from '../storage/storage.ts';
 import { HttpError, bad, cleanIp, errText, forbidden, isLocalIp } from '../core/util.ts';
@@ -30,7 +31,7 @@ export function cookieOf(req: IncomingMessage, name: string) {
 /** Hinter einem Vermittler (Proxy) lässt sich „zu Hause“ nicht sicher erkennen, also gilt das als unterwegs */
 /** Über Nido Connect verbunden: Kennung der Anmeldung, zu der der Schlüssel gehört. Gilt immer als „unterwegs“, auch wenn der Router seine eigene Adresse einsetzt. */
 export const directId = (req: IncomingMessage) => (req.socket as { nidoDirect?: string }).nidoDirect;
-export const isRemote = (req: IncomingMessage) => Boolean(directId(req) || req.headers['x-forwarded-for'] || req.headers.forwarded) || !isLocalIp(req.socket.remoteAddress);
+export const isRemote = (req: IncomingMessage) => Boolean(directId(req) || guestIp(req) || req.headers['x-forwarded-for'] || req.headers.forwarded) || !isLocalIp(req.socket.remoteAddress);
 export const isSecure = (req: IncomingMessage) => Boolean((req.socket as { encrypted?: boolean }).encrypted);
 
 /** Bilder und Videos, die auch mit dem kurzlebigen Medien-Schlüssel laden */
@@ -101,7 +102,7 @@ export class Router {
       if (method !== 'GET' && req.headers['x-nido'] !== '1') throw forbidden('Anfrage ohne Nido-Kennung');
       if (r.level !== 'open' && !s) throw new HttpError(401, 'Bitte anmelden');
       if (s && rank[s.user.role] < needs[r.level]) throw forbidden();
-      const ip = cleanIp(req.socket.remoteAddress);
+      const ip = guestIp(req) || cleanIp(req.socket.remoteAddress);
       const c: Ctx = {
         req, res, url, secure, ip, params: m.slice(1).map((x) => { try { return decodeURIComponent(x); } catch { throw bad('Ungültige Adresse'); } }),
         who: { user: s?.user as Who['user'], sessionId: s?.sessionId || '', remote: via ? via.remote : isRemote(req), ip },

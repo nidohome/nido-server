@@ -14,6 +14,7 @@ import { lanAddresses } from '../network/mdns.ts';
 import type { Media } from '../storage/media.ts';
 import type { Mirror } from '../storage/mirror.ts';
 import type { Direct } from '../network/direct.ts';
+import type { Funnel } from '../network/funnel.ts';
 import type { Tailnet } from '../network/tailnet.ts';
 import type { Takeout } from '../storage/takeout.ts';
 import { PARTS, type PartKind, type Photos } from '../storage/photos.ts';
@@ -21,14 +22,14 @@ import type { PhotoLinks } from '../storage/links.ts';
 import { type Storage, sendFile, sendStatic } from '../storage/storage.ts';
 import { HttpError, bad, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; direct: Direct; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
-  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, direct } = s, { auth, plugins } = hub;
+  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct } = s, { auth, plugins } = hub;
 
   const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
     const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
@@ -297,6 +298,7 @@ export function routes(r: Router, s: Services) {
   // ---- Links für Leute ohne Konto ----
   /** Adresse, unter der Gäste den Link öffnen. Wer gerade über „localhost“ oder ein VPN arbeitet, braucht trotzdem eine Adresse, die bei anderen geht. */
   const withUrl = (c: Ctx, l: ReturnType<PhotoLinks['list']>[number]) => {
+    if (funnel.url) { const { token, ...rest } = l; return { ...rest, url: `${funnel.url}/l/${token}`, local: false }; }
     const { token, ...rest } = l, host = (c.req.headers.host || '').toLowerCase(), name = host.replace(/:\d+$/, ''), open = /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(name) && !/\.(local|localhost|home|lan|fritz\.box|ts\.net)$|^fritz\.box$/.test(name);
     if (open) return { ...rest, url: `${c.secure || c.req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}/l/${token}`, local: false };
     const ip = /^\d+(\.\d+){3}$/.test(name) && isLocalIp(name) && !name.startsWith('127.') ? name : lanAddresses()[0] || `${cfg.host}.local`;
@@ -427,6 +429,13 @@ export function routes(r: Router, s: Services) {
   r.add('admin', 'GET /api/tailnet', () => tailnet.status());
   r.add('admin', 'PATCH /api/tailnet', async (c) => { const on = bool((await c.json()).on, 'Status'); await tailnet.set(on); hub.audit(c.who, 'Von unterwegs', `Tailscale ${on ? 'eingeschaltet' : 'ausgeschaltet'}`); });
   r.add('admin', 'POST /api/tailnet/logout', async (c) => { await tailnet.logout(); hub.audit(c.who, 'Von unterwegs', 'bei Tailscale abgemeldet'); });
+  r.add('admin', 'GET /api/funnel', () => funnel.status());
+  r.add('admin', 'PATCH /api/funnel', async (c) => {
+    const on = bool((await c.json()).on, 'Status');
+    if (!cfg.storage) throw bad('Foto-Links gibt es nur dort, wo die Fotos liegen');
+    if (on && c.who.remote) throw new HttpError(403, 'Das geht nur von zu Hause');
+    await funnel.set(on); hub.audit(c.who, 'Foto-Links von überall', on ? 'eingeschaltet' : 'ausgeschaltet');
+  });
   /** Unter welchen Adressen eine App diesen Server erreicht, zu Hause und unterwegs. Das Zertifikat ist überall dasselbe. */
   r.add('member', 'GET /api/reach', async (c) => {
     const tail = await tailnet.address();

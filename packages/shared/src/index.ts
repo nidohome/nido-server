@@ -231,6 +231,15 @@ export interface TailnetState {
   authUrl: string; qr: string; ip: string; name: string; expiresAt: number; error: string; port: number;
 }
 
+/** Foto-Links von überall, über Tailscale Funnel */
+export interface FunnelState {
+  /** approve = im Tailscale-Konto muss jemand einmal zustimmen */
+  state: 'off' | 'starting' | 'approve' | 'online' | 'error';
+  url: string; authUrl: string; error: string;
+  /** Voller Gerätename bei Tailscale, wird beim Einschalten öffentlich */
+  name: string;
+}
+
 /** Umzug aus Google Fotos */
 export interface PhotoImport {
   /** Hochgeladene ZIP-Dateien, die auf den Import warten */

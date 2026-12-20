@@ -32,6 +32,17 @@ export class Tailnet {
   private cli(...args: string[]) { return run(join(this.bin, 'tailscale'), ['--socket', join(this.dir, 'd.sock'), ...args], { timeout: 10000 }); }
   private async raw(): Promise<Raw> { try { return JSON.parse((await this.cli('status', '--json')).stdout) as Raw; } catch { return {}; } }
 
+  /** Womit sich das Tailscale auf diesem Gerät steuern lässt, das eigene oder ein vorhandenes */
+  tool(): { bin: string; args: string[]; env: NodeJS.ProcessEnv } | null {
+    if (this.daemon) return { bin: join(this.bin, 'tailscale'), args: ['--socket', join(this.dir, 'd.sock')], env: process.env };
+    // Die App für den Mac ist zugleich das Programm für die Befehlszeile, wenn man es ihr sagt
+    const bin = this.extern && ['/usr/local/bin/tailscale', '/opt/homebrew/bin/tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/usr/bin/tailscale', 'C:\\Program Files\\Tailscale\\tailscale.exe'].find((f) => existsSync(f));
+    return bin ? { bin, args: [], env: { ...process.env, TAILSCALE_BE_CLI: '1' } } : null;
+  }
+  async ask(...args: string[]) { const t = this.tool(); if (!t) throw bad('Nido findet das Programm von Tailscale auf diesem Gerät nicht'); return (await run(t.bin, [...t.args, ...args], { timeout: 10000, env: t.env })).stdout; }
+  /** Voller Name bei Tailscale, auch wenn es nicht von Nido gestartet wurde */
+  async dnsName() { try { return ((JSON.parse(await this.ask('status', '--json')) as Raw).Self?.DNSName || '').replace(/\.$/, ''); } catch { return ''; } }
+
   /** Adresse des Servers im Tailscale-Netz, leer wenn nicht verbunden */
   async address() { const s = await this.status(false); return s.state === 'online' ? s.ip : ''; }
   async status(qr = true): Promise<TailnetState> {

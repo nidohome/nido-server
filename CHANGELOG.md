@@ -4,6 +4,15 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Foto-Links von überall
+
+- Foto-Links gehen auf Wunsch auch außerhalb des WLANs, über Tailscale Funnel und ohne Portfreigabe. Gäste brauchen weder App noch
+  Konto. Schalter: Verwaltung → Von unterwegs (`server/src/network/funnel.ts`, `admin/src/funnel.tsx`).
+- Dahinter liegt ein eigener Eingang nur für die Gästeseite. Anmeldung, Verwaltung und Dateien gibt es dort nicht.
+- Der Zugang endet mit Nido. Was auf dem Gerät schon über Tailscale angeboten wird, bleibt unberührt.
+- Passwort raten: höchstens 30 falsche Versuche je Link und Stunde, zusätzlich zur Bremse je Anschluss (`server/src/storage/links.ts`).
+- **Fehler behoben:** Beim Beenden konnten Aufräumarbeiten noch auf die geschlossene Datenbank zugreifen (`server/src/main.ts`).
+
 ## 2026-12-20 · Foto-Links für Leute ohne Konto
 
 - Links auf ein Album oder bis zu 500 ausgewählte Fotos, mit Passwort, Ablaufdatum und Schalter fürs Herunterladen

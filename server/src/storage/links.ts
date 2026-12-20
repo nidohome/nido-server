@@ -14,7 +14,7 @@ interface Shown { id: string; kind: string; width: number; height: number; taken
  * Gelöschte Fotos verschwinden sofort, und in geteilten Alben bleiben die Fotos der anderen außen vor.
  */
 export class PhotoLinks {
-  private db: Db; private auth: Auth; private photos: Photos; private throttle = new Throttle();
+  private db: Db; private auth: Auth; private photos: Photos; private throttle = new Throttle(); private wrong = new Map<string, number[]>();
   constructor(db: Db, auth: Auth, photos: Photos) { this.db = db; this.auth = auth; this.photos = photos; }
 
   async create(u: NidoUser, b: { name: string; album?: string; ids?: string[]; password?: string; hours: number; download: boolean }) {
@@ -58,9 +58,12 @@ export class PhotoLinks {
       WHERE p.deleted IS NULL AND ${v.sql}${only ? ' AND p.id = ?' : ''} ORDER BY p.taken, p.id`, r.album_id || r.id, ...v.p, ...(only ? [only] : []));
   }
   async open(token: string, password: string, ip: string) {
-    const { r } = this.find(token), k = `${r.id}:${ip}`;
+    // Ein Anschluss hat bei IPv6 sehr viele Adressen, sie zählen zusammen
+    const { r } = this.find(token), k = `${r.id}:${ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip}`, hour = (this.wrong.get(r.id) || []).filter((t) => t > Date.now() - 3600000);
     this.throttle.check(k);
-    if (!r.pass || !(await verify(password, r.pass))) { this.throttle.fail(k); throw forbidden('Das Passwort stimmt nicht'); }
+    // Auch wer von vielen Anschlüssen aus rät, kommt nicht weit
+    if (hour.length >= 30) throw new HttpError(429, 'Zu viele falsche Versuche bei diesem Link. Versuche es in einer Stunde noch einmal.');
+    if (!r.pass || !(await verify(password, r.pass))) { this.throttle.fail(k); this.wrong.set(r.id, [...hour, Date.now()]); throw forbidden('Das Passwort stimmt nicht'); }
     this.throttle.ok(k);
     return { key: this.key(r) };
   }

@@ -5,6 +5,7 @@ import { Button, Confirm, Empty, Field, FolderPick, Gate, Logo, Sheet, Toggle, T
 import { Automations } from './automations';
 import { LinkPage } from './link';
 import { DirectCard } from './direct';
+import { FunnelCard } from './funnel';
 import { TailnetCard } from './tailnet';
 import { PhotoBackupCard } from './photo-backup';
 import { People } from './people';
@@ -80,8 +81,8 @@ function StoragePage() {
 }
 
 function AwayPage() {
-  const home = useNido().snap!.modules.includes('home');
-  return <div className="stack" style={{ gap: 30 }}><DirectCard /><section className="stack"><div className="sec"><h2>Tailscale</h2></div><TailnetCard /></section>{home && <details><summary className="dim">WireGuard, für Geübte</summary><div style={{ marginTop: 16 }}><ConnectPage /></div></details>}</div>;
+  const m = useNido().snap!.modules, home = m.includes('home');
+  return <div className="stack" style={{ gap: 30 }}><DirectCard />{m.includes('storage') && <FunnelCard />}<section className="stack"><div className="sec"><h2>Tailscale</h2></div><TailnetCard /></section>{home && <details><summary className="dim">WireGuard, für Geübte</summary><div style={{ marginTop: 16 }}><ConnectPage /></div></details>}</div>;
 }
 function ConnectPage() {
   const { data, error, refresh } = useFetch<ConnectState>('/api/connect'), { snap } = useNido(), [f, setF] = useState<{ host: string; port: string } | null>(null), [chk, setChk] = useState<{ kind: string; text: string; router: boolean } | null>(null), [add, setAdd] = useState(false), [name, setName] = useState(''), [who, setWho] = useState(snap!.me.id), [res, setRes] = useState<{ config: string; qr: string; address: string } | null>(null);

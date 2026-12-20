@@ -19,6 +19,7 @@ import { Live } from './api/live.ts';
 import { announce, lanAddresses } from './network/mdns.ts';
 import { Media } from './storage/media.ts';
 import { Mirror } from './storage/mirror.ts';
+import { Funnel } from './network/funnel.ts';
 import { PhotoLinks } from './storage/links.ts';
 import { Photos } from './storage/photos.ts';
 import { Storage } from './storage/storage.ts';
@@ -57,12 +58,12 @@ export async function startNido(over: Partial<Config> = {}) {
   const stop = () => (closing ??= (async () => {
     clearInterval(hourly); clearInterval(nasTimer); quiet?.(); auto.stop(); link.close(); live.close();
     for (const s of servers) { s.close(); s.closeAllConnections(); }
-    await takeout.close(); await mirror?.close(); await hub.plugins.stopAll(); await connect.stop(); await tailnet.close(); await direct.close(); hub.close(); db.close();
+    await takeout.close(); await mirror?.close(); await hub.plugins.stopAll(); await connect.stop(); await funnel.close(); await tailnet.close(); await direct.close(); hub.close(); db.close();
   })());
   // Docker und Nido OS starten den Dienst nach dem Beenden von selbst neu
   const restart = () => { void stop().then(() => process.exit(0)); };
-  const links = new PhotoLinks(db, auth, photos);
-  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, direct, restart });
+  const links = new PhotoLinks(db, auth, photos), funnel = new Funnel(db, tailnet);
+  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, restart });
 
   const http = createServer((q, s) => void router.handle(q, s));
   // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten
@@ -79,7 +80,7 @@ export async function startNido(over: Partial<Config> = {}) {
 
   const quiet = cfg.mdns ? announce(cfg.port, cfg.host, () => hub.settings().homeName) : null;
   if (cfg.home) { hub.plugins.startAll(); void connect.start(); link.start(); } else auto.stop();
-  tailnet.start();
+  tailnet.start(); if (cfg.storage) funnel.init((q, s) => void router.handle(q, s));
   const chores = async () => {
     await tailnet.remind().catch(() => {}); await direct.look().catch(() => {});
     try { if (auth.setupDone) { hub.flush(); backups.create(false, hub.settings().backupPath); } } catch (e) { hub.notify('warn', errText(e)); }
@@ -97,9 +98,11 @@ export async function startNido(over: Partial<Config> = {}) {
       if (f) hub.applyState(d.id, { storageTotal: f.blocks * f.bsize, storageUsed: (f.blocks - f.bfree) * f.bsize }, d.online, d.error);
     }
   };
-  const nasTimer = setInterval(() => void nasSpace(), 60000);
-  const hourly = setInterval(() => void chores(), 3600000);
-  void chores().then(() => { mirror?.tick(); if (cfg.storage) void takeout.resume(); });
+  // Beim Beenden kann so eine Arbeit noch unterwegs sein, dann ist die Datenbank schon zu
+  const quietly = (job: () => Promise<void>) => job().catch((e) => { if (!closing) console.warn('Aufräumen:', errText(e)); });
+  const nasTimer = setInterval(() => void quietly(nasSpace), 60000);
+  const hourly = setInterval(() => void quietly(chores), 3600000);
+  void quietly(chores).then(() => { if (closing) return; mirror?.tick(); if (cfg.storage) void takeout.resume(); });
   return { cfg, db, auth, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, direct, stop };
 }
 
