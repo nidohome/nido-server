@@ -79,7 +79,7 @@ export class Auth {
   }
   private rename(from: string, to: string) {
     this.db.run('UPDATE users SET id = ? WHERE id = ?', to, from);
-    for (const [t, c] of [['sessions', 'user_id'], ['photos', 'owner'], ['favorites', 'user_id'], ['albums', 'owner'], ['file_trash', 'user_id'], ['shares', 'user_id'], ['progress', 'user_id']]) this.db.run(`UPDATE ${t} SET ${c} = ? WHERE ${c} = ?`, to, from);
+    for (const [t, c] of [['sessions', 'user_id'], ['photos', 'owner'], ['photo_purged', 'owner'], ['favorites', 'user_id'], ['albums', 'owner'], ['file_trash', 'user_id'], ['shares', 'user_id'], ['progress', 'user_id']]) this.db.run(`UPDATE ${t} SET ${c} = ? WHERE ${c} = ?`, to, from);
     this.db.run('UPDATE albums SET shared = replace(shared, ?, ?)', JSON.stringify(from), JSON.stringify(to));
     this.db.run("UPDATE objects SET data = replace(data, ?, ?) WHERE kind = 'storage'", JSON.stringify(from), JSON.stringify(to));
     this.db.run('UPDATE kv SET key = ? WHERE key = ?', `folder:${to}`, `folder:${from}`);

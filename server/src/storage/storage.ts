@@ -184,7 +184,8 @@ export class Storage {
     const dir = join(s.path, TMP); await fs.mkdir(dir, { recursive: true });
     const tmp = join(dir, uid()), h = createHash('sha256'); let size = 0;
     const f = await fs.statfs(s.path).catch(() => null);
-    if (f && (want || 0) > f.bavail * f.bsize - 200e6) throw new HttpError(507, 'Auf dem Speicher ist nicht genug Platz');
+    // Nie ganz volllaufen lassen, sonst bleibt das Gerät selbst stehen
+    if (f && (want || 0) > f.bavail * f.bsize - Math.min(5e9, f.blocks * f.bsize * 0.02)) throw new HttpError(507, 'Auf dem Speicher ist nicht genug Platz');
     try {
       await pipeline(req, new Transform({ transform(c, _e, cb) { h.update(c); size += c.length; cb(null, c); } }), createWriteStream(tmp));
       if (Number.isFinite(want) && size !== want) throw bad('Der Upload ist unvollständig');

@@ -245,6 +245,10 @@ export class Photos {
       return { id: r.id, duplicate: false, size };
     } catch (e) { await fs.rm(tmp, { force: true }); throw e; } });
   }
+  /** Davon hat jemand hier absichtlich endgültig gelöscht */
+  purged(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.one('SELECT 1 FROM photo_purged WHERE owner = ? AND hash = ?', u.id, h) && !this.db.one('SELECT 1 FROM photos WHERE owner = ? AND hash = ?', u.id, h)); }
+  /** Doch wieder sichern */
+  unpurge(u: NidoUser, hashes: string[]) { for (const h of hashes) this.db.run('DELETE FROM photo_purged WHERE owner = ? AND hash = ?', u.id, h); }
   have(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.all<Row>('SELECT * FROM photos WHERE hash = ? AND owner = ? AND broken = 0', h, u.id).some((r) => this.there(r))); }
   /** Liegt die Datei wirklich auf der Platte? Ist der Speicher gerade weg, bleibt es bei dem, was bekannt ist. */
   private there(r: { source: string; rel: string }) { const s = this.st.sources().find((x) => x.id === r.source); return !s || !existsSync(s.path) || !this.st.real(s) || existsSync(join(s.path, ...r.rel.split('/'))); }
@@ -315,6 +319,7 @@ export class Photos {
       const dest = await freeName(dir, clean);
       await fs.rename(tmp, dest);
       const f = await fs.stat(dest), id = await this.index(s, `${relDir}/${basename(dest)}`, f.size, f.mtimeMs, undefined, hash);
+      this.db.run('DELETE FROM photo_purged WHERE owner = ? AND hash = ?', u.id, hash);
       this.changed();
       return { id, duplicate: false, size };
     } catch (e) { await fs.rm(tmp, { force: true }); throw e; }
@@ -342,6 +347,8 @@ export class Photos {
     const s = this.st.sources().find((x) => x.id === r.source);
     if (!s || !existsSync(s.path)) throw bad('Der Speicher ist gerade nicht erreichbar');
     for (const x of [r, ...this.db.all<PartRow>('SELECT * FROM photo_parts WHERE photo_id = ?', r.id)]) await fs.rm(join(s.path, ...x.rel.split('/')), { force: true });
+    // Merken, dass es Absicht war. Sonst lüde das Handy, das das Foto noch hat, es gleich wieder hoch.
+    if (r.owner && r.hash) this.db.run('INSERT OR REPLACE INTO photo_purged VALUES (?,?,?)', r.owner, r.hash, Date.now());
     await this.forget(r.id);
   }
   async purge(u: NidoUser, ids: string[]) {

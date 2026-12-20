@@ -302,7 +302,8 @@ export function routes(r: Router, s: Services) {
   r.add('member', 'POST /api/photos/scan', () => { void photos.scan(); });
   r.add('member', 'POST /api/photos/have', async (c) => {
     const b = await c.json();
-    return { have: photos.have(c.who.user, strList(b.hashes, 'Prüfsummen')), parts: b.parts === undefined ? [] : photos.haveParts(c.who.user, strList(b.parts, 'Teile')) };
+    const h = strList(b.hashes, 'Prüfsummen');
+    return { have: photos.have(c.who.user, h), purged: photos.purged(c.who.user, h), parts: b.parts === undefined ? [] : photos.haveParts(c.who.user, strList(b.parts, 'Teile')) };
   });
   /** Nur was sich geändert hat, für Apps mit eigener Fotoliste */
   r.add('member', 'GET /api/photos/changes', (c) => photos.changes(c.who.user, c.q('epoch'), Math.max(0, Math.floor(Number(c.q('since')) || 0))));
@@ -321,6 +322,7 @@ export function routes(r: Router, s: Services) {
     });
     return photos.syncApply(c.who.user, { epoch: str(b.epoch, 'Stand', 60), favorites: { add: hashList(f.add), remove: hashList(f.remove) }, albums, deleted: strList(b.deleted, 'Gelöscht') });
   });
+  r.add('member', 'POST /api/photos/unpurge', async (c) => { photos.unpurge(c.who.user, hashList((await c.json(40e6)).hashes)); });
   /** Was zu einem Foto gehört: Video eines Live Photos, RAW, bearbeitete Fassung */
   r.add('member', 'PUT /api/photos/parts/:kind', (c) => photos.uploadPart(c.who.user, oneOf(c.params[0], PARTS, 'Art'), c.q('of'), c.q('name'), c.req));
   r.add('member', 'PUT /api/photos', (c) => photos.upload(c.who.user, c.q('name'), Number(c.q('takenAt')) || undefined, c.req));
@@ -390,10 +392,12 @@ export function routes(r: Router, s: Services) {
   r.add('admin', 'POST /api/tailnet/logout', async (c) => { await tailnet.logout(); hub.audit(c.who, 'Von unterwegs', 'bei Tailscale abgemeldet'); });
   /** Unter welchen Adressen eine App diesen Server erreicht, zu Hause und unterwegs. Das Zertifikat ist überall dasselbe. */
   r.add('member', 'GET /api/reach', async (c) => {
+    const tail = await tailnet.address();
     const url = (h: string) => `https://${h}:${cfg.httpsPort}`;
-    return { home: cfg.httpsPort > 0 ? [...lanAddresses(), ...(cfg.mdns ? [`${cfg.host}.local`] : [])].map(url) : [], away: cfg.httpsPort > 0 ? [...direct.addresses(), ...[await tailnet.address(), connect.address].filter(Boolean).map(url)] : [],
+    return { home: cfg.httpsPort > 0 ? [...lanAddresses(), ...(cfg.mdns ? [`${cfg.host}.local`] : [])].map(url) : [], away: cfg.httpsPort > 0 ? [...direct.addresses(), ...[tail, connect.address].filter(Boolean).map(url)] : [],
       // Braucht dieses Gerät noch seinen Schlüssel für Nido Connect?
-      key: direct.on ? (direct.has(c.who.sessionId) ? 'have' : 'need') : 'off' };
+      key: direct.on ? (direct.has(c.who.sessionId) ? 'have' : 'need') : 'off',
+      ways: { connect: direct.on, tailscale: Boolean(tail), wireguard: Boolean(connect.address) }, admin: `http://${lanAddresses()[0] || `${cfg.host}.local`}:${cfg.port}/admin/#connect` };
   });
   r.add('admin', 'GET /api/connect', () => connect.status());
   r.add('admin', 'PATCH /api/connect', async (c) => {

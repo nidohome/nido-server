@@ -28,6 +28,7 @@ export class Db {
       CREATE INDEX IF NOT EXISTS photos_hash ON photos (hash);
       CREATE TABLE IF NOT EXISTS photo_parts (photo_id TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, rel TEXT NOT NULL, hash TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (photo_id, kind));
       CREATE TABLE IF NOT EXISTS mirror_files (path TEXT PRIMARY KEY, origin TEXT NOT NULL, rel TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, hash TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS photo_purged (owner TEXT NOT NULL, hash TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, hash));
       CREATE TABLE IF NOT EXISTS favorites (user_id TEXT NOT NULL, photo_id TEXT NOT NULL, PRIMARY KEY (user_id, photo_id));
       CREATE TABLE IF NOT EXISTS albums (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, shared TEXT NOT NULL DEFAULT '[]', updated INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS album_photos (album_id TEXT NOT NULL REFERENCES albums(id) ON DELETE CASCADE, photo_id TEXT NOT NULL, PRIMARY KEY (album_id, photo_id));

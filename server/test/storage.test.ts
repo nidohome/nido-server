@@ -81,8 +81,8 @@ test('Live Photo, RAW und bearbeitete Fassung gehören zu einem Foto', async () 
   const l = (await ben.ok('GET', '/api/photos')).filter((p: any) => new Date(p.takenAt).getFullYear() === 2025); assert.equal(l.length, 1, 'Teile sind keine eigenen Fotos');
   assert.deepEqual([...l[0].parts].sort(), ['edited', 'live', 'raw']); assert.equal(l[0].width, 1200, 'Vorschau zeigt die bearbeitete Fassung');
   assert.equal((await ben.req('GET', `/api/photos/${id}/live`)).status, 200); assert.equal((await admin.req('GET', `/api/photos/${id}/live`)).status, 404);
-  const key = `live:${sha(a)}:${sha(mov)}`; assert.deepEqual((await ben.ok('POST', '/api/photos/have', { hashes: [sha(a)], parts: [key, `raw:${sha(a)}:0`] })), { have: [sha(a)], parts: [key] });
-  assert.deepEqual((await admin.ok('POST', '/api/photos/have', { hashes: [sha(a)], parts: [key] })), { have: [], parts: [] });
+  const key = `live:${sha(a)}:${sha(mov)}`; assert.deepEqual((await ben.ok('POST', '/api/photos/have', { hashes: [sha(a)], parts: [key, `raw:${sha(a)}:0`] })), { have: [sha(a)], purged: [], parts: [key] });
+  assert.deepEqual((await admin.ok('POST', '/api/photos/have', { hashes: [sha(a)], parts: [key] })), { have: [], purged: [], parts: [] });
   const again = await jpg('#0000ff'); await part('edited', 'neu.jpg', new Uint8Array(again)); assert.deepEqual(readFileSync(join(dir, readdirSync(dir).find((n) => n.includes('bearbeitet'))!)), again); assert.equal(readdirSync(dir).length, 4, 'alte Fassung ersetzt');
   const twin = new Uint8Array(await jpg('#abcdef', '2025:05:02 10:00:00')), twins = await Promise.all([1, 2, 3, 4].map((n) => ben.ok('PUT', `/api/photos?name=Z${n}.jpg`, twin))); assert.equal(new Set(twins.map((t) => t.id)).size, 1, 'gleichzeitig hochgeladen, einmal abgelegt');
   const solo = await ben.ok('PUT', '/api/photos?name=2025-06-01.dng', new Uint8Array(raw)); assert.equal((await ben.ok('GET', '/api/photos')).find((p: any) => p.id === solo.id).width, 1200, 'größte Vorschau aus der RAW-Datei');
@@ -120,6 +120,12 @@ test('Eine App holt nur, was sich geändert hat', async () => {
   assert.equal((await ben.req('PUT', `/api/photos/${vid}/poster`, new Uint8Array([1, 2]))).status, 400); assert.equal((await ben.req('PUT', `/api/photos/${id}/poster`, a)).status, 404); assert.equal((await admin.req('PATCH', `/api/photos/${id}`, { caption: 'x' })).status, 404); assert.equal((await admin.req('PUT', `/api/photos/${vid}/poster`, a)).status, 404);
   await ben.ok('POST', '/api/photos/trash', { ids: [id, vid], on: true }); r = await step(); assert.ok(r.photos.every((p: any) => p.deletedAt)); await ben.ok('POST', '/api/photos/purge', { ids: [id, vid] }); r = await step(); assert.equal(r.photos.length, 0); assert.deepEqual(r.gone.sort(), [id, vid].sort());
   assert.ok(!JSON.stringify(await admin.ok('GET', '/api/photos/changes')).includes('N1.jpg')); assert.equal((await q('alt', 99999)).reset, true);
+});
+test('Absichtlich gelöscht ist etwas anderes als verloren', async () => {
+  const a = new Uint8Array(await jpg('#c0ffee', '2021:01:02 10:00:00')), h = createHash('sha256').update(a).digest('hex'), ask = (u = ben) => u.ok('POST', '/api/photos/have', { hashes: [h] }), { id } = await ben.ok('PUT', '/api/photos?name=P.jpg', a);
+  assert.deepEqual(await ask(), { have: [h], purged: [], parts: [] }); await ben.ok('POST', '/api/photos/trash', { ids: [id], on: true }); await ben.ok('POST', '/api/photos/purge', { ids: [id] }); assert.deepEqual(await ask(), { have: [], purged: [h], parts: [] }); assert.deepEqual((await ask(admin)).purged, []);
+  await admin.ok('POST', '/api/photos/unpurge', { hashes: [h] }); assert.deepEqual((await ask()).purged, [h], 'nur für sich selbst'); await ben.ok('POST', '/api/photos/unpurge', { hashes: [h] }); assert.deepEqual(await ask(), { have: [], purged: [], parts: [] });
+  const again = (await ben.ok('PUT', '/api/photos?name=P.jpg', a)).id; s.db.run('DELETE FROM photos WHERE id = ?', again); assert.deepEqual(await ask(), { have: [], purged: [], parts: [] }, 'verloren, nicht gelöscht');
 });
 test('Media erkennt Serien und merkt sich die Stelle', async () => {
   await ben.ok('POST', '/api/media/scan', {}); const m = (await ben.ok('GET', '/api/media')).find((x: any) => x.kind === 'episode'); assert.equal(m.group, 'Dark'); assert.equal(m.episode, 2); assert.equal(m.title, 'Lügen');

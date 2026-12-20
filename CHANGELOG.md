@@ -4,6 +4,12 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Gelöscht oder verloren
+
+- Der Server merkt sich, was jemand absichtlich endgültig gelöscht hat (`photo_purged`). Apps unterscheiden so gelöschte von verlorenen Fotos: Verlorenes sichern sie neu, Gelöschtes nur auf Wunsch (`server/src/storage/photos.ts`).
+- `GET /api/reach` sagt auch, welche Wege von unterwegs eingerichtet sind.
+- Uploads lassen auf dem Speicher jetzt bis zu 5 GB frei, damit das Gerät nicht vollläuft (`server/src/storage/storage.ts`).
+
 ## 2026-12-20 · Nido Connect direkt in der App
 
 - **Nido Connect** verbindet die Nido-Apps von unterwegs direkt mit dem Server, ohne zweite App und ohne anderen Anbieter. Im Router muss ein TCP-Port frei sein, Nido kann ihn auf Wunsch selbst anfragen (`server/src/network/direct.ts`, `admin/src/direct.tsx`).
