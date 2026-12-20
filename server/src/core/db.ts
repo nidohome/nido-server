@@ -41,6 +41,8 @@ export class Db {
     this.column('photos', 'caption', 'TEXT');
     this.column('photos', 'duration', 'REAL');
     this.column('photos', 'broken', 'INTEGER NOT NULL DEFAULT 0');
+    // Seit wann die Datei auf der Platte fehlt, 0 = ist da
+    this.column('photos', 'missing', 'INTEGER NOT NULL DEFAULT 0');
     // Was sich an Fotos geändert hat, fortlaufend nummeriert. So holt eine App nur das Neue statt jedes Mal die ganze Liste.
     // Als Trigger, damit keine Stelle im Code es vergessen kann. Löschen und neu einfügen statt „OR REPLACE“: Das würde eine Regel der auslösenden Anweisung überschreiben.
     const log = (id: string) => `BEGIN DELETE FROM photo_log WHERE photo_id = ${id}; INSERT INTO photo_log (photo_id, owner) SELECT id, owner FROM photos WHERE id = ${id}; END`;

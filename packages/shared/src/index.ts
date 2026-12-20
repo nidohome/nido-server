@@ -179,6 +179,8 @@ export interface StorageSource {
   online?: boolean;
   free?: number;
   total?: number;
+  /** Der Ordner ist da, aber es ist nicht der Speicher von Nido, zum Beispiel weil die Platte nicht eingehängt ist */
+  foreign?: boolean;
 }
 
 export interface FileEntry { name: string; path: string; dir: boolean; size: number; mtime: number; mime?: string; writable: boolean }

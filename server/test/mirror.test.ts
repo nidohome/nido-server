@@ -72,6 +72,16 @@ test('Vor dem Löschen am Handy zählt nur, was wirklich heil auf der Platte lie
   await ben.ok('PUT', '/api/photos?name=egal.jpg', new Uint8Array(good)); await ben.ok('PUT', `/api/photos/parts/live?of=${h[0]}&name=x.mov`, new Uint8Array(500).fill(1)); assert.deepEqual(readFileSync(b), good); await s.photos.scan(); assert.equal((await ben.ok('GET', '/api/photos')).length, n);
   assert.deepEqual((await ask()).safe, [{ hash: h[0], parts: ['live'] }, { hash: h[1], parts: [] }]); await ben.ok('POST', '/api/photos/trash', { ids: [id], on: false });
 });
+test('Von Hand gelöschte Dateien gelten als fehlend und kommen vom Handy zurück', async () => {
+  const sha = (f: string) => createHash('sha256').update(readFileSync(f)).digest('hex'), f = O(...DIR, '2025-04-01_11.jpg'), good = readFileSync(f), h = sha(f), live = new Uint8Array(700).fill(5), key = `live:${h}:${createHash('sha256').update(live).digest('hex')}`;
+  await ben.ok('PUT', `/api/photos/parts/live?of=${h}&name=x.mov`, live); const have = () => ben.ok('POST', '/api/photos/have', { hashes: [h], parts: [key] }), feed = async () => (await ben.ok('GET', '/api/photos/changes')).photos.find((p: any) => p.hash === h); assert.deepEqual(await have(), { have: [h], parts: [key] }); assert.equal((await feed()).missing, undefined); const { id } = await feed();
+  rmSync(f); rmSync(O(...DIR, '2025-04-01_11.mov')); assert.deepEqual(await have(), { have: [], parts: [] }, 'schon vor dem nächsten Einlesen'); await s.photos.scan(); assert.equal((await feed()).missing, true); assert.equal((await feed()).id, id);
+  await ben.ok('PUT', '/api/photos?name=11.jpg', new Uint8Array(good)); await ben.ok('PUT', `/api/photos/parts/live?of=${h}&name=x.mov`, live); assert.deepEqual(readFileSync(f), good); assert.deepEqual(readFileSync(O(...DIR, '2025-04-01_11.mov')), Buffer.from(live)); await s.photos.scan(); assert.equal((await feed()).missing, undefined); assert.equal((await feed()).id, id); assert.deepEqual(await have(), { have: [h], parts: [key] });
+  // Nur das Video weg
+  rmSync(O(...DIR, '2025-04-01_11.mov')); await s.photos.scan(); assert.equal((await feed()).missing, true); await ben.ok('PUT', `/api/photos/parts/live?of=${h}&name=x.mov`, live); await s.photos.scan(); assert.equal((await feed()).missing, undefined);
+  // Platte nicht eingehängt: nichts gilt als fehlend, nichts landet im leeren Ordner
+  const away = join(data, 'platte'); renameSync(O(), away); mkdirSync(O()); await s.photos.scan(); assert.equal((await feed()).missing, undefined); assert.deepEqual((await have()).have, [h]); assert.equal((await ben.req('PUT', '/api/photos?name=neu.jpg', await jpg(77))).status, 503); assert.equal(readdirSync(O()).length, 0); rmSync(O(), { recursive: true }); renameSync(away, O()); await s.photos.scan(); assert.equal((await ben.ok('GET', `/api/photos/changes`)).photos.filter((p: any) => p.missing && p.name !== '2025-04-01_00.jpg').length, 0);
+});
 test('Prüfung findet stille Schäden auf beiden Seiten', async () => {
   const rot = (f: string) => { const b = readFileSync(f), t = statSync(f); b[100] ^= 255; writeFileSync(f, b); utimesSync(f, t.atime, t.mtime); }, good = readFileSync(O(...DIR, '2025-04-01_07.jpg'));
   rot(O(...DIR, '2025-04-01_07.jpg')); rot(B('Speicher', ...DIR, '2025-04-01_08.jpg'));
@@ -82,8 +92,8 @@ test('Server ganz neu: Datenbank aus dem Backup, Fotos zurückgeholt', async () 
   const n = (await ben.ok('GET', '/api/photos')).length, db = readdirSync(B('Verwaltung')).filter((x) => x.endsWith('.db')).sort().pop()!;
   await go(); await s.stop(); rmSync(data, { recursive: true }); mkdirSync(O(), { recursive: true }); cpSync(B('Verwaltung', db), join(data, 'restore.db'));
   Object.assign(s, await server(data)); admin = await new App(s.base).login('Anna', 'sehr-geheim-1'); ben = await new App(s.base).login('Ben', 'ben-passwort'); await done();
-  // Ein neues Foto vor dem Zurückholen darf die anderen nicht austragen
-  await ben.ok('PUT', '/api/photos?name=2025-05-05.jpg', await jpg(40)); await s.photos.scan();
-  await go('restore'); await s.photos.scan(); assert.equal((await ben.ok('GET', '/api/photos')).length, n + 1); assert.equal((await ben.ok('GET', '/api/albums'))[0].count, 5);
+  // Leerer Ordner auf der neuen Platte: Nido schreibt nichts hinein, bis jemand zurückholt oder den Ordner bestätigt
+  assert.equal((await ben.req('PUT', '/api/photos?name=2025-05-05.jpg', await jpg(40))).status, 503); await s.photos.scan(); assert.equal((await admin.ok('GET', '/api/storage'))[0].foreign, true);
+  await go('restore'); await ben.ok('PUT', '/api/photos?name=2025-05-05.jpg', await jpg(40)); await s.photos.scan(); assert.equal((await ben.ok('GET', '/api/photos')).length, n + 1); assert.equal((await ben.ok('GET', '/api/albums'))[0].count, 5);
   assert.equal((await ben.req('GET', `/api/photos/${(await ben.ok('GET', '/api/photos')).pop().id}/original`)).status, 200);
 });

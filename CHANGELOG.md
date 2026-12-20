@@ -4,6 +4,12 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Fehlende Dateien am Server
+
+- **Fehler behoben:** Wurden gesicherte Fotos direkt auf der Platte gelöscht, hielten Server und Apps sie weiter für gesichert. Jetzt gelten sie als fehlend, es gibt eine Meldung, und ein Handy, das das Original noch hat, sichert sie neu. Alben und Favoriten bleiben (`server/src/storage/photos.ts`).
+- Was kein Handy mehr hat, trägt Nido erst nach 30 Tagen aus.
+- **Platte nicht eingehängt:** Der Hauptspeicher trägt jetzt ein Zeichen (`.nido-speicher`). Fehlt es, hält Nido nichts für gelöscht und schreibt nichts auf das falsche Laufwerk. In der Verwaltung lässt sich ein leerer Ordner als richtig bestätigen (`server/src/storage/storage.ts`, `admin/src/main.tsx`).
+
 ## 2026-12-20 · Pfade beim Start
 
 - **Fehler behoben:** `NIDO_WEB=../nido-app-desktop/web npm start` fand die Web-Apps nicht. Relative Pfade gelten jetzt ab dem Ordner, in dem der Befehl getippt wird (`server/src/core/config.ts`).

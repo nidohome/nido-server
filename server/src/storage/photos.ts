@@ -18,7 +18,7 @@ const IMG = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic',
 const HEIC = new Set(['.heic', '.heif', '.hif']);
 const VID = new Set(['.mp4', '.m4v', '.mov', '.webm', '.3gp']);
 export const isImage = (n: string) => IMG.has(extname(n).toLowerCase()), isVideo = (n: string) => VID.has(extname(n).toLowerCase());
-interface Row { duration?: number | null; caption?: string | null; id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number; parts?: string | null }
+interface Row { missing?: number; broken?: number; duration?: number | null; caption?: string | null; id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number; parts?: string | null }
 /** Gehört zu einem Foto, ist aber keins für sich: Video eines Live Photos, RAW zum JPEG, bearbeitete Fassung */
 export const PARTS = ['live', 'raw', 'edited'] as const;
 export type PartKind = (typeof PARTS)[number];
@@ -46,7 +46,13 @@ export class Photos {
       // Ist das NAS aus, bleibt alles wie es ist; die Fotos gelten nicht als gelöscht
       if (!existsSync(s.path)) continue;
       const known = new Map(this.db.all<Row>('SELECT * FROM photos WHERE source = ?', s.id).map((r) => [r.rel, r])), seen = new Set<string>();
-      const parts = new Set(this.db.all<{ rel: string }>('SELECT rel FROM photo_parts WHERE source = ?', s.id).map((r) => r.rel));
+      const partRows = this.db.all<PartRow>('SELECT * FROM photo_parts WHERE source = ?', s.id), parts = new Set(partRows.map((r) => r.rel)), seenParts = new Set<string>();
+      if (s.primary && !this.st.marked(s) && (!known.size || existsSync(join(s.path, '.nido-tmp')) || [...known.keys()].slice(0, 200).some((rel) => existsSync(join(s.path, ...rel.split('/')))))) this.st.mark(s);
+      if (!this.st.real(s)) {
+        if (!this.db.get(`photos.foreign:${s.id}`, false)) { this.db.set(`photos.foreign:${s.id}`, true); this.hub.notify('warn', `In „${s.name}“ liegt nicht mehr der Speicher von Nido. Ist die Platte eingehängt?`); }
+        continue;
+      }
+      if (this.db.get(`photos.foreign:${s.id}`, false)) this.db.set(`photos.foreign:${s.id}`, false);
       let complete = true;
       const walk = async (dir: string, rel: string, depth: number) => {
         const items = await fs.readdir(dir, { withFileTypes: true }).catch(() => { complete = false; return []; });
@@ -62,24 +68,34 @@ export class Photos {
             if (depth < 20) await walk(join(dir, i.name), r, depth + 1);
             continue;
           }
-          if (parts.has(r)) continue;
+          if (parts.has(r)) { seenParts.add(r); continue; }
           const ext = extname(i.name).toLowerCase();
           if (!i.isFile() || (!IMG.has(ext) && !VID.has(ext))) continue;
           const f = await fs.stat(join(dir, i.name)).catch(() => null);
           if (!f) continue;
           seen.add(r);
           const old = known.get(r);
+          if (old?.missing) this.db.run('UPDATE photos SET missing = 0 WHERE id = ?', old.id);
           if (!old || old.size !== f.size || Math.abs(old.mtime - f.mtimeMs) > 2000) jobs.push({ s, rel: r, size: f.size, mtime: f.mtimeMs, old });
         }
       };
       await walk(s.path, '', 0);
       // Fehlt auf einmal fast alles, ist eher eine Platte nicht eingehängt als alles gelöscht. Dann bleiben Fotos und Alben 30 Tage eingetragen.
-      const gone = [...known].filter(([rel, r]) => !seen.has(rel) && !r.deleted).length, key = `photos.missing:${s.id}`, since = this.db.get(key, 0);
+      // Gesicherte Fotos aus den Apps trägt Nido nie stillschweigend aus. Sie gelten als fehlend, dann schickt sie das Handy neu.
+      const mine = (r: Row) => Boolean(r.owner && r.hash); let lost = 0;
+      if (complete) {
+        for (const [rel, r] of known) if (!seen.has(rel) && !r.deleted && mine(r)) {
+          if (!r.missing) { this.db.run('UPDATE photos SET missing = ? WHERE id = ?', Date.now(), r.id); lost++; } else if (Date.now() - r.missing > 30 * 86400000) await this.forget(r.id);
+        }
+        for (const x of partRows) if (x.hash && !seenParts.has(x.rel)) this.db.run("UPDATE photo_parts SET hash = '' WHERE photo_id = ? AND kind = ?", x.photo_id, x.kind);
+        if (lost) { this.hub.notify('warn', `In „${s.name}“ ${lost === 1 ? 'fehlt 1 gesichertes Foto' : `fehlen ${lost.toLocaleString('de-DE')} gesicherte Fotos`}. Was noch auf einem Handy ist, sichert Nido neu.`); this.changed(); }
+      }
+      const gone = [...known].filter(([rel, r]) => !seen.has(rel) && !r.deleted && !mine(r)).length, key = `photos.missing:${s.id}`, since = this.db.get(key, 0);
       if (gone > known.size / 2 && (gone > 20 || !seen.size)) {
         if (!since) { this.db.set(key, Date.now()); this.hub.notify('warn', `In „${s.name}“ fehlen plötzlich ${gone.toLocaleString('de-DE')} Fotos. Ist die Platte eingehängt?`); }
         if (Date.now() - (since || Date.now()) < 30 * 86400000) continue;
       } else if (since) this.db.set(key, 0);
-      if (complete) for (const [rel, r] of known) if (!seen.has(rel) && !r.deleted) await this.forget(r.id);
+      if (complete) for (const [rel, r] of known) if (!seen.has(rel) && !r.deleted && !mine(r)) await this.forget(r.id);
     }
     this.progress = { done: 0, total: jobs.length };
     if (!jobs.length) return;
@@ -194,7 +210,7 @@ export class Photos {
   // ---- Hochladen ----
   /** Welche Teile schon da sind, als „Art:Prüfsumme des Fotos:Prüfsumme des Teils“. Spart erneutes Hochladen nach einer Neuinstallation. */
   haveParts(u: NidoUser, keys: string[]) {
-    return keys.filter((k) => { const [kind, of, hash] = k.split(':'); return this.db.one('SELECT 1 FROM photo_parts x JOIN photos p ON p.id = x.photo_id WHERE x.kind = ? AND p.hash = ? AND x.hash = ? AND p.owner = ?', kind, of || '', hash || '', u.id); });
+    return keys.filter((k) => { const [kind, of, hash] = k.split(':'); const x = this.db.one<PartRow>('SELECT x.* FROM photo_parts x JOIN photos p ON p.id = x.photo_id WHERE x.kind = ? AND p.hash = ? AND x.hash = ? AND p.owner = ?', kind, of || '', hash || '', u.id); return x && hash && this.there(x); });
   }
   /** Legt einen Teil neben sein Foto. `of` ist die Prüfsumme des Fotos, das vorher hochgeladen sein muss. */
   uploadPart(u: NidoUser, kind: PartKind, of: string, name: string, req: IncomingMessage) { return this.takePart(u, kind, of, name, req, Number(req.headers['content-length'] || NaN)); }
@@ -209,7 +225,7 @@ export class Photos {
     return this.once(`${before.id}:${kind}`, async () => { try {
       const r = find(), old = r && this.db.one<PartRow>('SELECT * FROM photo_parts WHERE photo_id = ? AND kind = ?', r.id, kind);
       if (!r) throw missing();
-      if (old?.hash === hash) { await fs.rm(tmp, { force: true }); return { id: r.id, duplicate: true }; }
+      if (old?.hash === hash && this.there(old)) { await fs.rm(tmp, { force: true }); return { id: r.id, duplicate: true }; }
       const relDir = r.rel.split('/').slice(0, -1).join('/'), dir = join(s.path, ...relDir.split('/'));
       const dest = await freeName(dir, `${basename(r.rel, extname(r.rel))}${kind === 'edited' ? ' (bearbeitet)' : ''}${ext}`), rel = `${relDir}/${basename(dest)}`;
       // Erst eintragen, dann ablegen: Sonst könnte das Einlesen die Datei dazwischen für ein eigenes Foto halten
@@ -229,7 +245,9 @@ export class Photos {
       return { id: r.id, duplicate: false, size };
     } catch (e) { await fs.rm(tmp, { force: true }); throw e; } });
   }
-  have(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.one('SELECT 1 FROM photos WHERE hash = ? AND owner = ? AND broken = 0', h, u.id)); }
+  have(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.all<Row>('SELECT * FROM photos WHERE hash = ? AND owner = ? AND broken = 0', h, u.id).some((r) => this.there(r))); }
+  /** Liegt die Datei wirklich auf der Platte? Ist der Speicher gerade weg, bleibt es bei dem, was bekannt ist. */
+  private there(r: { source: string; rel: string }) { const s = this.st.sources().find((x) => x.id === r.source); return !s || !existsSync(s.path) || !this.st.real(s) || existsSync(join(s.path, ...r.rel.split('/'))); }
   /** Immer nur einer gleichzeitig je Schlüssel. Sonst legen zwei gleiche Uploads im selben Moment dieselbe Datei doppelt ab. */
   private locks = new Map<string, Promise<unknown>>();
   private async once<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -271,18 +289,18 @@ export class Photos {
     if (!(d instanceof Date) || !x.Model) return null;
     const dim = await sharp(tmp, { failOn: 'none' }).metadata().catch(() => null), base = basename(name, extname(name)).toLowerCase(), px = (dim?.width || 0) * (dim?.height || 0);
     if (!px) return null;
-    return this.db.all<Row>("SELECT * FROM photos WHERE owner = ? AND kind = 'photo' AND deleted IS NULL AND taken BETWEEN ? AND ?", u.id, d.getTime() - 1500, d.getTime() + 1500)
+    return this.db.all<Row>("SELECT * FROM photos WHERE owner = ? AND kind = 'photo' AND deleted IS NULL AND broken = 0 AND missing = 0 AND taken BETWEEN ? AND ?", u.id, d.getTime() - 1500, d.getTime() + 1500)
       .find((r) => basename(r.name, extname(r.name)).toLowerCase() === base && r.camera?.endsWith(String(x.Model)) && (r.width * r.height > px || (r.width * r.height === px && r.size >= size)))?.id ?? null;
   }
   private async keep(u: NidoUser, s: StorageSource, clean: string, takenAt: number | undefined, tmp: string, hash: string, size: number) {
     const ext = extname(clean).toLowerCase();
-    const dup = this.db.one<Row & { broken: number }>('SELECT * FROM photos WHERE hash = ? AND owner = ? ORDER BY broken', hash, u.id);
+    const dup = this.db.one<Row>('SELECT * FROM photos WHERE hash = ? AND owner = ? ORDER BY broken, missing', hash, u.id);
     if (dup) {
-      if (dup.broken) {
-        // Die Datei auf der Platte war beschädigt, hier kommt das heile Original
+      if (dup.broken || !this.there(dup)) {
+        // Die Datei auf der Platte war beschädigt oder fehlt, hier kommt das heile Original
         const full = join(this.st.source(dup.source).path, ...dup.rel.split('/'));
         await fs.mkdir(dirname(full), { recursive: true }); await fs.rename(tmp, full);
-        this.db.run('UPDATE photos SET broken = 0, size = ?, mtime = ? WHERE id = ?', size, Math.round((await fs.stat(full)).mtimeMs), dup.id);
+        this.db.run('UPDATE photos SET broken = 0, missing = 0, size = ?, mtime = ? WHERE id = ?', size, Math.round((await fs.stat(full)).mtimeMs), dup.id);
         return { id: dup.id, duplicate: true };
       }
       await fs.rm(tmp, { force: true });
@@ -381,13 +399,14 @@ export class Photos {
     const log = this.db.all<{ rev: number; photo_id: string }>('SELECT rev, photo_id FROM photo_log WHERE owner = ? AND rev > ? ORDER BY rev LIMIT ?', u.id, from, limit);
     if (!log.length) return { epoch: this.epoch, reset, rev: from, more: false, photos: [], gone: [] };
     const last = log[log.length - 1].rev;
-    const rows = this.db.all<Row & { edited: string | null; editedRel: string | null }>(`SELECT p.*, fv.photo_id IS NOT NULL fav, (SELECT group_concat(kind) FROM photo_parts WHERE photo_id = p.id) parts, (SELECT hash FROM photo_parts WHERE photo_id = p.id AND kind = 'edited') edited, (SELECT rel FROM photo_parts WHERE photo_id = p.id AND kind = 'edited') editedRel
+    const rows = this.db.all<Row & { edited: string | null; editedRel: string | null; partGone: number }>(`SELECT p.*, fv.photo_id IS NOT NULL fav, (SELECT group_concat(kind) FROM photo_parts WHERE photo_id = p.id) parts, (SELECT hash FROM photo_parts WHERE photo_id = p.id AND kind = 'edited') edited, (SELECT rel FROM photo_parts WHERE photo_id = p.id AND kind = 'edited') editedRel, EXISTS (SELECT 1 FROM photo_parts WHERE photo_id = p.id AND hash = '') partGone
       FROM photo_log l JOIN photos p ON p.id = l.photo_id LEFT JOIN favorites fv ON fv.photo_id = p.id AND fv.user_id = ? WHERE l.owner = ? AND l.rev > ? AND l.rev <= ?`, u.id, u.id, from, last);
     const have = new Set(rows.map((r) => r.id));
     return {
       epoch: this.epoch, reset, rev: last, more: log.length === limit,
+      // `missing`: Datei oder ein Teil davon fehlt hier, wer das Original hat, soll es neu schicken
       // `v` ändert sich, sobald die Vorschau eine andere ist
-      photos: rows.map((r) => ({ ...this.toPhoto(r), hash: r.hash ?? undefined, editedName: r.editedRel ? basename(r.editedRel) : undefined, v: `${r.mtime.toString(36)}${r.thumb}${r.edited?.slice(0, 8) ?? ''}` })),
+      photos: rows.map((r) => ({ ...this.toPhoto(r), hash: r.hash ?? undefined, missing: Boolean(r.missing || r.broken || r.partGone) || undefined, editedName: r.editedRel ? basename(r.editedRel) : undefined, v: `${r.mtime.toString(36)}${r.thumb}${r.edited?.slice(0, 8) ?? ''}` })),
       gone: log.filter((l) => !have.has(l.photo_id)).map((l) => l.photo_id)
     };
   }

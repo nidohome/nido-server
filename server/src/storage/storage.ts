@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream, existsSync, mkdirSync, promises as fs, realpathSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, promises as fs, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -19,7 +19,7 @@ export const MIME: Record<string, string> = {
 };
 export const mimeOf = (name: string) => MIME[extname(name).toLowerCase()] || 'application/octet-stream';
 
-const OWN = 'Nido', TRASH = '.nido-trash', TMP = '.nido-tmp', SHARED = 'Gemeinsam', DOCS = 'Dateien';
+const MARK = '.nido-speicher', OWN = 'Nido', TRASH = '.nido-trash', TMP = '.nido-tmp', SHARED = 'Gemeinsam', DOCS = 'Dateien';
 const inside = (root: string, p: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
 
 /** Ein einzelner Datei- oder Ordnername. Fängt auch Windows-Tricks ab (Punkt am Ende, Alternate Data Streams, CON …). */
@@ -45,6 +45,7 @@ export class Storage {
       const path = join(cfg.dataDir, 'speicher');
       mkdirSync(path, { recursive: true });
       db.put('storage', { id: 'intern', name: 'Nido-Speicher', path, writable: true, uses: ['photos', 'files', 'media'], access: ['*'], primary: true } satisfies StorageSource);
+      this.mark(this.source('intern'));
     }
   }
   sources() { return this.db.list<StorageSource>('storage'); }
@@ -52,11 +53,20 @@ export class Storage {
   primary() {
     const s = this.sources().find((x) => x.primary);
     if (!s || !existsSync(s.path)) throw new HttpError(503, 'Der Speicher ist gerade nicht erreichbar');
+    if (!this.real(s)) throw new HttpError(503, 'Im Speicherordner liegt nicht der Speicher von Nido. Ist die Platte eingehängt?');
     return s;
   }
+  // Ein Zeichen im Hauptspeicher. Ist die Platte nicht eingehängt, gibt es den Ordner oft trotzdem, nur leer.
+  // Ohne das Zeichen hielte Nido alles für gelöscht und schriebe neue Fotos auf das falsche Laufwerk.
+  mark(s: StorageSource) { writeFileSync(join(s.path, MARK), JSON.stringify({ id: s.id })); this.db.set('storage.mark', s.id); }
+  /** Hat dieser Hauptspeicher schon sein Zeichen? */
+  marked(s: StorageSource) { return this.db.get('storage.mark', '') === s.id; }
+  real(s: StorageSource) { if (!s.primary || !this.marked(s)) return true; try { return JSON.parse(readFileSync(join(s.path, MARK), 'utf8')).id === s.id; } catch { return false; } }
+  /** Jemand bestätigt: Das ist der richtige Ordner, auch wenn er leer ist */
+  confirm(id: string) { const s = this.source(id); if (!existsSync(s.path)) throw bad('Dieser Ordner ist nicht erreichbar'); if (s.primary) this.mark(s); return s; }
   async withStatus(): Promise<StorageSource[]> {
     return Promise.all(this.sources().map(async (s) => {
-      try { const f = await fs.statfs(s.path); return { ...s, online: true, free: f.bavail * f.bsize, total: f.blocks * f.bsize }; }
+      try { const f = await fs.statfs(s.path); return { ...s, online: true, foreign: !this.real(s), free: f.bavail * f.bsize, total: f.blocks * f.bsize }; }
       catch { return { ...s, online: false }; }
     }));
   }
@@ -74,6 +84,7 @@ export class Storage {
       for (const o of this.sources()) if (o.primary && o.id !== s.id) this.db.put('storage', { ...o, primary: false });
     } else if (old?.primary) throw bad('Wähle zuerst eine andere Quelle als Hauptspeicher');
     this.db.put('storage', s);
+    if (s.primary) this.mark(s);
     return s;
   }
   remove(id: string) {

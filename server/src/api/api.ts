@@ -254,6 +254,7 @@ export function routes(r: Router, s: Services) {
   r.add('admin', 'GET /api/storage', () => storage.withStatus());
   r.add('admin', 'POST /api/storage', async (c) => { const x = await storage.save(readSource(await c.json(), auth.users().map((u) => u.id))); afterStorage(c, `„${x.name}“ hinzugefügt`); return x; });
   r.add('admin', 'PATCH /api/storage/:id', async (c) => { const x = await storage.save(readSource(await c.json(), auth.users().map((u) => u.id)), c.params[0]); afterStorage(c, `„${x.name}“ geändert`); return x; });
+  r.add('admin', 'POST /api/storage/:id/confirm', (c) => { const x = storage.confirm(c.params[0]); afterStorage(c, `„${x.name}“ als richtigen Ordner bestätigt`); });
   r.add('admin', 'DELETE /api/storage/:id', (c) => { storage.remove(c.params[0]); afterStorage(c, 'Quelle entfernt (Dateien bleiben)'); });
   /** Ordnerauswahl im Einrichtungs-Assistenten: nur Ordnernamen, nur für Admins */
   r.add('admin', 'GET /api/storage/browse', async (c) => {

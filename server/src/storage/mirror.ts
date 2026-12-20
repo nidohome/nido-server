@@ -211,7 +211,7 @@ export class Mirror {
     };
     const p = this.st.sources().find((s) => s.primary), own = (['photos', 'files'] as const).filter((x) => c.what.includes(x));
     if (own.length) {
-      if (!p || !existsSync(p.path)) throw bad('Der Hauptspeicher ist gerade nicht erreichbar');
+      if (!p || !existsSync(p.path) || !this.st.real(p)) throw bad('Der Hauptspeicher ist gerade nicht erreichbar');
       // Nido/<Person>/Dateien und Nido/Gemeinsam sind Dateien, der Rest unter Nido/<Person> sind Fotos
       const kind = (rel: string) => { const t = rel.split('/'); return t[1] === 'Gemeinsam' || t[2] === 'Dateien' ? 'files' : 'photos'; };
       const ok = await walk(p.path, '', (rel, dir) => { const t = rel.split('/'); if (t[0] !== 'Nido') return null; if (dir && t.length < 3 && t[1] !== 'Gemeinsam') return 'photos'; const k = kind(rel); return c.what.includes(k) ? k : null; });
@@ -295,6 +295,8 @@ export class Mirror {
       this.db.set('mirror.restoring', true);
       let done = 0, bytes = 0, back = 0;
       try {
+        // Wer zurückholt, meint diesen Ordner, auch wenn er nach einem Plattentausch leer ist
+        const p = this.st.sources().find((x) => x.primary); if (p && existsSync(p.path)) this.st.mark(p);
         for (const r of rows) {
           this.check(); this.progress({ kind: 'restore', done: done++, total: rows.length, bytes });
           const full = this.original(r);
