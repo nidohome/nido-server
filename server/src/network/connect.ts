@@ -21,7 +21,7 @@ export function wgKeys() {
   return { priv: b(j.d), pub: b(j.x) };
 }
 
-/** Nido Connect: WireGuard-Zugang direkt nach Hause. Server von Nido sind nie beteiligt. */
+/** WireGuard-Zugang direkt nach Hause, für Geübte. Server von Nido sind nie beteiligt. */
 export class Connect {
   private cfg: Config; private db: Db; private dir: string;
   constructor(cfg: Config, db: Db) { this.cfg = cfg; this.db = db; this.dir = join(cfg.dataDir, 'wireguard'); }
@@ -46,7 +46,7 @@ export class Connect {
   /** Der private Schlüssel des Handys wird genau einmal angezeigt und nirgends gespeichert */
   async addPeer(name: string, userId: string) {
     const s = this.state;
-    if (!s.enabled) throw bad('Schalte Nido Connect zuerst ein');
+    if (!s.enabled) throw bad('Schalte WireGuard zuerst ein');
     let n = 2; while (s.peers.some((p) => p.n === n)) n++;
     if (n > 250) throw bad('Es sind schon zu viele Geräte gekoppelt');
     const k = wgKeys(), psk = randomBytes(32).toString('base64');
@@ -94,8 +94,8 @@ export class Connect {
     const ip = await r.externalIp().catch(() => '');
     const cg = !ip || ip === '0.0.0.0' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|192\.0\.0\.)/.test(ip);
     return { router: true, ipv6, publicIp: cg ? '' : ip, kind: cg ? ('cgnat' as const) : ('ok' as const),
-      text: cg ? (ipv6 ? 'Keine eigene IPv4-Adresse (DS-Lite/CGNAT). Nido Connect läuft über IPv6, das können die meisten Mobilfunknetze.' : 'Keine eigene IPv4-Adresse und kein IPv6. Nutze das VPN deines Routers oder frag deinen Anbieter nach einer öffentlichen Adresse.')
-        : 'Dein Anschluss hat eine eigene Adresse, Nido Connect funktioniert.' };
+      text: cg ? (ipv6 ? 'Keine eigene IPv4-Adresse (DS-Lite/CGNAT). WireGuard läuft über IPv6, das können die meisten Mobilfunknetze.' : 'Keine eigene IPv4-Adresse und kein IPv6. Nutze das VPN deines Routers oder frag deinen Anbieter nach einer öffentlichen Adresse.')
+        : 'Dein Anschluss hat eine eigene Adresse, WireGuard funktioniert.' };
   }
   async openPort() {
     const r = await findRouter().catch(() => null);
@@ -105,7 +105,7 @@ export class Connect {
   }
 }
 
-async function findRouter() {
+export async function findRouter() {
   const loc = await new Promise<{ url: string; ip: string }>((ok, fail) => {
     const s = createSocket({ type: 'udp4', reuseAddr: true }), done = setTimeout(() => { s.close(); fail(new Error('kein Router')); }, 3000);
     s.on('error', (e) => { clearTimeout(done); fail(e); });
@@ -131,6 +131,7 @@ async function findRouter() {
   return {
     ip: loc.ip,
     externalIp: async () => /<NewExternalIPAddress>(.*?)</.exec(await soap('GetExternalIPAddress'))?.[1] || '',
-    map: (port: number, client: string) => soap('AddPortMapping', `<NewRemoteHost></NewRemoteHost><NewExternalPort>${port}</NewExternalPort><NewProtocol>UDP</NewProtocol><NewInternalPort>${port}</NewInternalPort><NewInternalClient>${client}</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>Nido Connect</NewPortMappingDescription><NewLeaseDuration>0</NewLeaseDuration>`)
+    unmap: (port: number, proto: 'UDP' | 'TCP' = 'UDP') => soap('DeletePortMapping', `<NewRemoteHost></NewRemoteHost><NewExternalPort>${port}</NewExternalPort><NewProtocol>${proto}</NewProtocol>`),
+    map: (port: number, client: string, proto: 'UDP' | 'TCP' = 'UDP', inner = port) => soap('AddPortMapping', `<NewRemoteHost></NewRemoteHost><NewExternalPort>${port}</NewExternalPort><NewProtocol>${proto}</NewProtocol><NewInternalPort>${inner}</NewInternalPort><NewInternalClient>${client}</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>Nido Connect</NewPortMappingDescription><NewLeaseDuration>0</NewLeaseDuration>`)
   };
 }

@@ -10,7 +10,7 @@ export function TailnetCard() {
   if (!d) return error ? <p className="err">{error}</p> : null;
   const set = (on: boolean) => attempt(async () => { await nido.patch('/api/tailnet', { on }); refresh(); });
   const url = `http://${d.ip}:${d.port}`;
-  return <section className="stack"><div className="head" style={{ margin: 0 }}><p className="dim">Am einfachsten geht es mit Tailscale: keine Portfreigabe, auch an Anschlüssen ohne eigene Adresse. Für den eigenen Haushalt reicht das kostenlose Konto.</p>{!d.extern && (d.supported || d.state !== 'off') && <Toggle on={d.state !== 'off'} label="Tailscale" onChange={(on) => void set(on)} />}</div>
+  return <section className="stack"><div className="head" style={{ margin: 0 }}><p className="dim">Wenn Nido Connect an deinem Anschluss nicht geht: keine Portfreigabe, dafür eine zweite App und ein Konto bei Tailscale. Für den eigenen Haushalt reicht das kostenlose.</p>{!d.extern && (d.supported || d.state !== 'off') && <Toggle on={d.state !== 'off'} label="Tailscale" onChange={(on) => void set(on)} />}</div>
     {d.state === 'off' && <div className="card stack">{d.supported ? <p>Schalte es ein, dann führt Nido dich durch die Anmeldung.</p> : <><p>Auf diesem Gerät kann Nido Tailscale nicht selbst starten. Installiere es von <b>tailscale.com/download</b> und melde dich an. Nido erkennt es dann von allein.</p><Button onClick={refresh}>Noch einmal nachsehen</Button></>}
       <p className="small dim">Tailscale ist ein anderer Anbieter. Deine Fotos und Daten gehen verschlüsselt von Gerät zu Gerät, mitlesen kann er nicht. Er sieht aber, welche Geräte du verbindest und wann.</p></div>}
     {d.state === 'starting' && <div className="card row"><Spinner /><p>Tailscale startet …</p></div>}

@@ -28,7 +28,9 @@ export function cookieOf(req: IncomingMessage, name: string) {
   return '';
 }
 /** Hinter einem Vermittler (Proxy) lässt sich „zu Hause“ nicht sicher erkennen, also gilt das als unterwegs */
-export const isRemote = (req: IncomingMessage) => Boolean(req.headers['x-forwarded-for'] || req.headers.forwarded) || !isLocalIp(req.socket.remoteAddress);
+/** Über Nido Connect verbunden: Kennung der Anmeldung, zu der der Schlüssel gehört. Gilt immer als „unterwegs“, auch wenn der Router seine eigene Adresse einsetzt. */
+export const directId = (req: IncomingMessage) => (req.socket as { nidoDirect?: string }).nidoDirect;
+export const isRemote = (req: IncomingMessage) => Boolean(directId(req) || req.headers['x-forwarded-for'] || req.headers.forwarded) || !isLocalIp(req.socket.remoteAddress);
 export const isSecure = (req: IncomingMessage) => Boolean((req.socket as { encrypted?: boolean }).encrypted);
 
 /** Bilder und Videos, die auch mit dem kurzlebigen Medien-Schlüssel laden */
@@ -113,6 +115,9 @@ export class Router {
 
   private session(req: IncomingMessage, url: URL, secure: boolean, media: boolean) {
     const bearer = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1], cookie = cookieOf(req, cookieName(secure)), mk = media ? url.searchParams.get('mk') : null;
+    const own = directId(req);
+    // Schlüssel und Anmeldung müssen vom selben Gerät stammen, keins von beiden reicht allein
+    if (own !== undefined) { const x = bearer ? this.auth.byToken(bearer) : null; return x?.sessionId === own ? x : null; }
     return bearer ? this.auth.byToken(bearer) : mk ? this.auth.byMediaKey(mk) : cookie ? this.auth.byToken(cookie) : null;
   }
 

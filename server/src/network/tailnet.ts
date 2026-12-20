@@ -27,7 +27,7 @@ export class Tailnet {
   }
   private get on() { return this.db.get('tailnet.on', false); }
   /** Tailscale, das nicht von Nido stammt */
-  private get extern() { return Object.entries(networkInterfaces()).filter(([n]) => n !== OWN).flatMap(([, l]) => l || []).find((a) => a.family === 'IPv4' && isTailnetIp(a.address))?.address || ''; }
+  private get extern() { if (process.env.NIDO_TAILSCALE) return ''; return Object.entries(networkInterfaces()).filter(([n]) => n !== OWN).flatMap(([, l]) => l || []).find((a) => a.family === 'IPv4' && isTailnetIp(a.address))?.address || ''; }
   private get supported() { return Boolean(this.bin) && (process.platform === 'linux' || Boolean(process.env.NIDO_TAILSCALE)); }
   private cli(...args: string[]) { return run(join(this.bin, 'tailscale'), ['--socket', join(this.dir, 'd.sock'), ...args], { timeout: 10000 }); }
   private async raw(): Promise<Raw> { try { return JSON.parse((await this.cli('status', '--json')).stdout) as Raw; } catch { return {}; } }

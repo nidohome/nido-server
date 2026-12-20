@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Nido Connect direkt in der App
+
+- **Nido Connect** verbindet die Nido-Apps von unterwegs direkt mit dem Server, ohne zweite App und ohne anderen Anbieter. Im Router muss ein TCP-Port frei sein, Nido kann ihn auf Wunsch selbst anfragen (`server/src/network/direct.ts`, `admin/src/direct.tsx`).
+- **Eigener Eingang:** nur Fotos und Alben. Anmeldung, Verwaltung, Geräte, Türen, Dateien und Web-Apps sind darüber nicht erreichbar.
+- **Nur mit Schlüssel:** Jedes Gerät bekommt seinen eigenen, und zwar nur zu Hause und verschlüsselt. Er gilt nur zusammen mit der Anmeldung desselben Geräts. Ohne ihn schließt der Server die Verbindung, bevor er eine Anfrage liest. Abmelden sperrt sofort.
+- Der bisherige WireGuard-Zugang heißt jetzt *WireGuard* und steht unter *Für Geübte*.
+- Neuer Port 8444, änderbar mit `NIDO_CONNECT_PORT`. Neue direkte Abhängigkeit `node-forge`, die vorher schon mitkam.
+
 ## 2026-12-20 · Fehlende Dateien am Server
 
 - **Fehler behoben:** Wurden gesicherte Fotos direkt auf der Platte gelöscht, hielten Server und Apps sie weiter für gesichert. Jetzt gelten sie als fehlend, es gibt eine Meldung, und ein Handy, das das Original noch hat, sichert sie neu. Alben und Favoriten bleiben (`server/src/storage/photos.ts`).

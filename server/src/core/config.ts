@@ -5,7 +5,7 @@ const env = process.env;
 /** Relative Pfade gelten ab dem Ordner, in dem jemand „npm start“ tippt. npm selbst wechselt vorher nach server/. */
 const from = (p: string) => resolve(env.INIT_CWD || '.', p);
 export interface Config {
-  dataDir: string; port: number; httpsPort: number; root: string; wgPort: number; mdns: boolean; demo: boolean;
+  dataDir: string; port: number; httpsPort: number; /** Eingang von Nido Connect */ directPort: number; root: string; wgPort: number; mdns: boolean; demo: boolean;
   /** Mitgelieferte Plugins (Repo nido-plugins). Im Docker-Image liegen sie unter plugins/. */
   pluginsDir: string;
   /** Optional: fertig gebaute Web-Apps (Repo nido-app-desktop, „npm run web“). Leer = der Server liefert nur die Verwaltung aus. */
@@ -31,6 +31,7 @@ export function loadConfig(over: Partial<Config> = {}): Config {
     dataDir: from(env.NIDO_DATA || join(root, 'data')),
     port: Number(env.NIDO_PORT || 8080),
     httpsPort: Number(env.NIDO_HTTPS_PORT ?? 8443),
+    directPort: Number(env.NIDO_CONNECT_PORT || 8444),
     wgPort: Number(env.NIDO_WG_PORT || 51820),
     mdns: env.NIDO_MDNS !== '0',
     demo: env.NIDO_DEMO === '1',

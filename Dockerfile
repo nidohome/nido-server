@@ -33,7 +33,7 @@ COPY server server
 COPY --from=plugins . plugins
 COPY --from=web /nido/admin/dist admin/dist
 VOLUME /data
-EXPOSE 8080 8443 51820/udp
+EXPOSE 8080 8443 8444 51820/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.NIDO_PORT||8080)+'/api/info').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 ENTRYPOINT ["tini", "--"]
 CMD ["node", "server/src/main.ts"]

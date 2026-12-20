@@ -206,6 +206,20 @@ export interface Photo {
   /** Länge eines Videos in Sekunden, sobald eine App sie gemeldet hat */
   duration?: number;
 }
+/** Nido Connect: direkter Zugang der Apps von unterwegs */
+export interface DirectState {
+  on: boolean;
+  /** Port am Server und Port, unter dem der Router ihn nach außen zeigt */
+  port: number; external: number;
+  host: string; publicIp: string;
+  /** ok = eigene Adresse, cgnat = keine eigene IPv4-Adresse, unknown = Router verrät nichts */
+  kind: 'ok' | 'cgnat' | 'unknown';
+  mapped: boolean; ipv6: boolean; devices: number;
+  /** Zuletzt wirklich von außen benutzt */
+  seen: number;
+  lan: string; error: string;
+}
+
 /** Zugriff von unterwegs über Tailscale */
 export interface TailnetState {
   /** Nido kann Tailscale hier selbst starten */
