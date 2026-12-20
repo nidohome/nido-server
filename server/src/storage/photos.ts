@@ -279,10 +279,10 @@ export class Photos {
    * Übernimmt ein Foto aus einem Import samt Angaben, die nicht in der Datei stehen.
    * `skipSame`: Liegt dasselbe Foto schon mindestens so groß da (zum Beispiel vom iPhone gesichert), bleibt es bei dem. `better` sagt das.
    */
-  async take(u: NidoUser, name: string, data: Readable, m: { taken?: number; lat?: number; lon?: number; caption?: string; skipSame: boolean }) {
+  async take(u: NidoUser, name: string, data: Readable, m: { taken?: number; lat?: number; lon?: number; caption?: string; skipSame: boolean; /** erwartete Größe, falls bekannt */ size?: number }) {
     const ext = extname(name).toLowerCase();
     if (!IMG.has(ext) && !VID.has(ext)) throw bad('Dieses Dateiformat kennt Nido Photos nicht');
-    const clean = safeName(name), s = this.st.primary(), { tmp, hash, size } = await this.st.store(data, s);
+    const clean = safeName(name), s = this.st.primary(), { tmp, hash, size } = await this.st.store(data, s, m.size);
     return this.once(`${u.id}:${hash}`, async () => {
       const dated = IMG.has(ext) && (await exifr.parse(tmp, ['DateTimeOriginal', 'CreateDate']).then((x) => Boolean(x?.DateTimeOriginal ?? x?.CreateDate), () => false));
       const twin = m.skipSame && IMG.has(ext) ? await this.same(u, clean, tmp, hash, size) : null;

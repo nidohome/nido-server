@@ -309,7 +309,8 @@ export function routes(r: Router, s: Services) {
     const b = await c.json(), ids = b.ids === undefined ? undefined : b.ids;
     if (Array.isArray(ids) && ids.length > 500) throw bad('Für mehr als 500 Fotos lege bitte ein Album an und teile das');
     const l = await links.create(c.who.user, { name: str(b.name, 'Name', 80), album: optStr(b.albumId, 'Album', 60), ids: ids === undefined ? undefined : strList(ids, 'Auswahl'),
-      password: b.password === undefined || b.password === '' ? undefined : str(b.password, 'Passwort', 200, 4), hours: num(b.hours, 'Dauer', 0, 24 * 366), download: bool(b.download, 'Herunterladen') });
+      password: b.password === undefined || b.password === '' ? undefined : str(b.password, 'Passwort', 200, 4), hours: num(b.hours, 'Dauer', 0, 24 * 366), download: bool(b.download, 'Herunterladen'),
+      look: b.look === undefined ? true : bool(b.look, 'Ansehen'), upload: b.upload === undefined ? false : bool(b.upload, 'Hochladen'), limit: b.limit === undefined ? 5e9 : num(b.limit, 'Platz', 1e6, 1e12) });
     hub.audit(c.who, 'Foto-Link erstellt', l.name); return withUrl(c, l);
   });
   r.add('member', 'DELETE /api/photos/links/:id', (c) => links.remove(c.who.user, c.params[0]));
@@ -321,6 +322,7 @@ export function routes(r: Router, s: Services) {
   r.add('open', 'GET /l/:token', (c) => page(c, 'index.html'));
   r.add('open', 'GET /l/:token/info', (c) => links.view(c.params[0], c.q('k')));
   r.add('open', 'POST /l/:token/open', async (c) => links.open(c.params[0], str((await c.json(2000)).password, 'Passwort', 200), c.ip));
+  r.add('open', 'PUT /l/:token/upload', (c) => links.receive(c.params[0], c.q('k'), { name: c.q('name'), by: c.q('by'), takenAt: Number(c.q('takenAt')) || undefined }, c.req));
   r.add('open', 'GET /l/:token/p/:id/:size', async (c) => {
     const [token, id, size] = c.params, k = c.q('k');
     if (size === 'thumb' || size === 'preview') { await sendFile(c.req, c.res, links.image(token, k, id, size === 'preview'), { cache: 'private, max-age=3600' }); return; }

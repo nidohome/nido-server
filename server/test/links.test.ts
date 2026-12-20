@@ -54,3 +54,21 @@ test('Gästeseite: strenge Regeln, keine fremden Dateien', async () => {
   const r = await guest.req('GET', '/l/irgendwas'); assert.equal(r.status, 200); assert.match(r.headers.get('content-security-policy')!, /default-src 'none'/); assert.match(r.headers.get('x-robots-tag')!, /noindex/);
   assert.equal((await guest.req('GET', '/l/-/guest.js')).status, 200); for (const f of ['index.html', '..%2Fmain.ts', 'x.js']) assert.equal((await guest.req('GET', `/l/-/${f}`)).status, 404);
 });
+
+test('Hochladen: in das Album, mit Namen, aber nicht mehr als erlaubt', async () => {
+  const { id } = await admin.ok('POST', '/api/albums', { name: 'Party' }); await admin.ok('PATCH', `/api/albums/${id}`, { add: [mine[0]] });
+  for (const b of [{ ids: mine, upload: true }, { albumId: id, look: false }]) assert.equal((await admin.req('POST', '/api/photos/links', { name: 'x', hours: 1, download: true, ...b })).status, 400);
+  const a = await jpg('#10a0b0'), b = await jpg('#b0a010'), l = await make({ albumId: id, upload: true, limit: 1e6, password: 'party1' }), t = tok(l), { key } = await guest.ok('POST', `/l/${t}/open`, { password: 'party1' });
+  const up = (n: string, d: Uint8Array, k = key, q = '') => guest.req('PUT', `/l/${t}/upload?k=${k}&name=${encodeURIComponent(n)}${q}`, d), info = () => guest.ok('GET', `/l/${t}/info?k=${key}`), link = async () => (await admin.ok('GET', '/api/photos/links')).find((x: any) => x.id === l.id);
+  assert.equal((await up('a.jpg', a, '')).status, 403); assert.equal((await up('a.jpg', a, key, '&by=%20Lisa%0A%20M.%20')).status, 200); let v = await info(); assert.equal(v.upload, true); assert.equal(v.photos.length, 2);
+  const neu = v.photos.find((p: any) => p.id !== mine[0]).id, p = (await admin.ok('GET', `/api/photos?album=${id}`)).find((x: any) => x.id === neu); assert.equal(p.caption, 'Von Lisa M.'); assert.equal(p.lat, 50); assert.equal((await link()).used, a.length); assert.equal((await link()).uploads, 1);
+  assert.equal((await up('nochmal.jpg', a)).status, 200); assert.equal((await link()).used, a.length, 'doppelt zählt nicht');
+  for (const [n, d] of [['x.exe', a], ['x.svg', a], ['x.jpg', new TextEncoder().encode('<script>alert(1)</script> und mehr')], ['x.mp4', a], ['x.jpg', new Uint8Array(3)], ['../../x', a]] as Array<[string, Uint8Array]>) assert.ok([400, 415].includes((await up(n, d)).status), n);
+  assert.equal((await link()).used, a.length, 'Abgelehntes gibt den Platz frei'); s.db.run('UPDATE photo_links SET max_bytes = used + ? WHERE id = ?', b.length + 10, l.id);
+  assert.deepEqual((await Promise.all([up('b.jpg', b), up('c.jpg', await jpg('#33dd11')), up('d.jpg', await jpg('#dd1133'))])).map((r) => r.status).sort(), [200, 507, 507], 'gleichzeitig nicht über die Grenze'); assert.equal((await info()).photos.length, 3);
+  // Was schon da ist, darf ein Gast nicht sichtbar machen
+  s.db.run('UPDATE photo_links SET max_bytes = 1000000000 WHERE id = ?', l.id); assert.equal((await up('meins.jpg', await jpg('#22aa22'))).status, 200); v = await info(); assert.ok(!v.photos.some((x: any) => x.id === mine[1]));
+  const only = tok(await make({ albumId: id, upload: true, look: false })), o = await guest.ok('GET', `/l/${only}/info`); assert.deepEqual([o.look, o.upload, o.photos], [false, true, []]); for (const z of ['thumb', 'preview', 'file']) assert.equal((await guest.req('GET', `/l/${only}/p/${mine[0]}/${z}`)).status, 404);
+  assert.equal((await guest.req('PUT', `/l/${only}/upload?name=e.jpg`, await jpg('#0f0f0f'))).status, 200);
+  const look = tok(await make({ albumId: id })); assert.equal((await guest.req('PUT', `/l/${look}/upload?name=e.jpg`, b)).status, 403); await admin.ok('DELETE', `/api/photos/links/${l.id}`); assert.equal((await up('e.jpg', b)).status, 404);
+});

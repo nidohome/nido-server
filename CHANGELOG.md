@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Upload-Links für Gäste
+
+- Ein Link auf ein Album kann Gästen auch das Hochladen erlauben, mit oder ohne Blick auf die vorhandenen Fotos. Je Link gilt ein
+  Platzlimit, das auch bei gleichzeitigen Uploads hält (`server/src/storage/links.ts`, `server/src/guest/`).
+- Angenommen werden nur Fotos und Videos. Der Server prüft dafür den Inhalt, nicht nur die Endung.
+- Der Name eines Gasts steht als Beschreibung am Foto, zum Beispiel „Von Lisa“.
+- Schickt ein Gast eine Datei, die schon in der Mediathek liegt, wird sie dadurch nicht im Album sichtbar.
+
 ## 2026-12-20 · Geteilte Alben für die App
 
 - Neue Anfragen für Alben: alle Fotos samt Besitzer, Leute zum Teilen und Album verlassen (`server/src/storage/photos.ts`).

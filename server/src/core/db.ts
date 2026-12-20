@@ -36,6 +36,7 @@ export class Db {
       CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, source TEXT NOT NULL, rel TEXT NOT NULL, name TEXT NOT NULL, user_id TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS photo_links (id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL, album_id TEXT REFERENCES albums(id) ON DELETE CASCADE, name TEXT NOT NULL, pass TEXT,
         download INTEGER NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS photo_link_uploads (link_id TEXT NOT NULL REFERENCES photo_links(id) ON DELETE CASCADE, photo_id TEXT NOT NULL, PRIMARY KEY (link_id, photo_id));
       CREATE TABLE IF NOT EXISTS photo_link_items (link_id TEXT NOT NULL REFERENCES photo_links(id) ON DELETE CASCADE, photo_id TEXT NOT NULL, PRIMARY KEY (link_id, photo_id));
       CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, source TEXT NOT NULL, rel TEXT NOT NULL, data TEXT NOT NULL, UNIQUE (source, rel));
       CREATE TABLE IF NOT EXISTS progress (user_id TEXT NOT NULL, media_id TEXT NOT NULL, sec REAL NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, media_id));
@@ -45,6 +46,8 @@ export class Db {
     this.column('albums', 'cover', 'TEXT');
     this.column('photos', 'caption', 'TEXT');
     this.column('photos', 'duration', 'REAL');
+    this.column('photo_links', 'look', 'INTEGER NOT NULL DEFAULT 1'); this.column('photo_links', 'upload', 'INTEGER NOT NULL DEFAULT 0');
+    this.column('photo_links', 'max_bytes', 'INTEGER NOT NULL DEFAULT 0'); this.column('photo_links', 'used', 'INTEGER NOT NULL DEFAULT 0');
     this.column('photos', 'broken', 'INTEGER NOT NULL DEFAULT 0');
     // Seit wann die Datei auf der Platte fehlt, 0 = ist da
     this.column('photos', 'missing', 'INTEGER NOT NULL DEFAULT 0');

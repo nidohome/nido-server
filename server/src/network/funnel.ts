@@ -9,7 +9,7 @@ import type { Tailnet } from './tailnet.ts';
 
 type Guest = IncomingMessage & { nidoGuest?: string };
 /** Mehr gibt es hier nicht. Keine Anmeldung, keine Verwaltung, keine Dateien */
-const OPEN = /^\/l\/(-\/guest\.(js|css)|[\w-]{16,64}(\/(info|open|p\/[\w-]{1,64}\/(thumb|preview|file)))?)$/;
+const OPEN = /^\/l\/(-\/guest\.(js|css)|[\w-]{16,64}(\/(info|open|upload|p\/[\w-]{1,64}\/(thumb|preview|file)))?)$/;
 /** Andere Ports erlaubt Tailscale für öffentliche Zugänge nicht */
 const PORTS = [443, 8443, 10000];
 /** Adresse, von der ein Gast kommt. Nur am Gäste-Eingang, dort setzt sie das Tailscale auf diesem Gerät. */
@@ -40,13 +40,14 @@ export class Funnel {
     if (this.http) return (this.http.address() as AddressInfo).port;
     const s = createServer((q: Guest, r) => {
       let path = ''; try { path = new URL(q.url || '/', 'http://nido').pathname; } catch { /* bleibt leer */ }
-      if (!OPEN.test(path) || !(q.method === 'GET' || q.method === 'HEAD' || (q.method === 'POST' && path.endsWith('/open')))) { r.setHeader('Connection', 'close'); send(r, 404, { error: 'Nicht gefunden' }); return; }
+      if (!OPEN.test(path) || !(q.method === 'GET' || q.method === 'HEAD' || (q.method === 'POST' && path.endsWith('/open')) || (q.method === 'PUT' && path.endsWith('/upload')))) { r.setHeader('Connection', 'close'); send(r, 404, { error: 'Nicht gefunden' }); return; }
       q.nidoGuest = String(q.headers['x-forwarded-for'] || '').split(',').pop()!.trim().slice(0, 60) || 'unbekannt';
       // Gäste haben kein Konto. Was nach einer Anmeldung aussieht, kommt gar nicht erst weiter.
       for (const h of ['cookie', 'authorization', 'origin']) delete q.headers[h];
       this.handle(q, r);
     });
-    s.headersTimeout = 15000; s.requestTimeout = 30000; s.maxConnections = 300;
+    // Große Videos dürfen lange dauern. Wer verbunden bleibt, ohne etwas zu schicken, fliegt nach zwei Minuten raus.
+    s.headersTimeout = 15000; s.requestTimeout = 0; s.setTimeout(120000); s.maxConnections = 300;
     await new Promise<void>((ok, no) => { s.once('error', no); s.listen(0, '127.0.0.1', ok); });
     this.http = s; return (s.address() as AddressInfo).port;
   }

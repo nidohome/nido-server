@@ -44,6 +44,7 @@ test('Am Gäste-Eingang gibt es nur die Gästeseite', { skip }, async () => {
   for (const p of ['/', '/admin/', '/photos/', '/api/info', '/api/login', '/api/photos', `/api/photos/${id}/thumb`, '/s/abc', '/ws', '/l/', `/l/${token}/../../api/info`, `/l/${token}%2f..%2fapi`, '//api/info', `/l/${token}/p/${id}/original`]) assert.equal((await ask('GET', p, undefined, { Authorization: `Bearer ${admin.token}` })).status, 404, p);
   for (const [m, p] of [['POST', '/api/login'], ['POST', `/l/${token}/info`], ['DELETE', `/l/${token}`], ['PUT', `/l/${token}/open`], ['OPTIONS', `/l/${token}`]]) assert.equal((await ask(m, p, {})).status, 404, `${m} ${p}`);
   assert.equal((await ask('GET', `/l/${token}`)).status, 200); assert.equal((await ask('GET', '/l/-/guest.js')).status, 200); assert.deepEqual((await ask('GET', `/l/${token}/info`)).data, { locked: true });
+  assert.equal((await ask('PUT', `/l/${token}/upload?name=a.jpg`, {})).status, 403, 'kommt an, ist aber nicht erlaubt');
   const { data } = await ask('POST', `/l/${token}/open`, { password: 'geheim' }); assert.equal((await ask('GET', `/l/${token}/info?k=${data.key}`)).data.name, 'Fest'); assert.equal((await ask('GET', `/l/${token}/p/${id}/preview?k=${data.key}`)).status, 200);
 });
 test('Raten: je Anschluss gebremst, insgesamt gedeckelt', { skip }, async () => {
