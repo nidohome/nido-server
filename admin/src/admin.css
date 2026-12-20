@@ -7,7 +7,6 @@
 .head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; } .head > p { flex: 1 1 260px; max-width: 60ch; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
 .plain { text-align: left; min-width: 0; } .setup { width: 100%; max-width: 420px; animation: up 0.5s var(--ease); }
-.pick { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border-radius: 12px; text-align: left; } .pick:hover { background: var(--card-2); } .pick svg { color: var(--accent); flex: none; }
 .input.short { width: auto; min-height: 40px; padding: 6px 12px; } .rooms { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; } .rooms legend { margin-bottom: 8px; padding: 0; }
 .part { padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; } .sheet .part { margin: 0; } .rule { display: flex; gap: 10px; align-items: flex-start; } .rule .grow { display: flex; flex-direction: column; gap: 8px; }
 .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; } .days button { min-height: 40px; border-radius: 12px; background: var(--card); color: var(--faint); font-size: 13px; font-weight: 600; } .days button[aria-pressed='true'] { background: rgba(255, 179, 103, 0.22); color: #ffd3a4; }

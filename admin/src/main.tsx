@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Archive, Boxes, Check, ChevronLeft, ChevronRight, CircleDashed, Download, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
 import type { PhotoBackup, AuditEntry, NidoDevice, Room, StorageSource } from '@nido/shared';
-import { Button, Confirm, Empty, Field, Gate, Logo, Sheet, Toggle, TopBar, attempt, mount, nido, size, toast, useFetch, useNido, when } from '@nido/ui';
+import { Button, Confirm, Empty, Field, FolderPick, Gate, Logo, Sheet, Toggle, TopBar, attempt, mount, nido, size, toast, useFetch, useNido, when } from '@nido/ui';
 import { Automations } from './automations';
 import { LinkPage } from './link';
 import { PhotoBackupCard } from './photo-backup';
 import { People } from './people';
 import { Plugins } from './plugins';
-import { FolderPick } from './folder-pick';
 import { Discover, PlacePicker, Setup, typeName } from './setup';
 import './admin.css';
 

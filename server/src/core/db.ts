@@ -38,6 +38,7 @@ export class Db {
     // Später dazugekommene Spalten
     this.column('albums', 'mode', "TEXT NOT NULL DEFAULT 'keep'");
     this.column('albums', 'cover', 'TEXT');
+    this.column('photos', 'caption', 'TEXT');
   }
   private column(table: string, name: string, type: string) {
     if (!this.all<{ name: string }>(`PRAGMA table_info(${table})`).some((c) => c.name === name)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);

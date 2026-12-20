@@ -1,5 +1,6 @@
 import { existsSync, promises as fs } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
+import type { Readable } from 'node:stream';
 import { basename, extname, join } from 'node:path';
 import exifr from 'exifr';
 import sharp from 'sharp';
@@ -15,7 +16,8 @@ const RAW = new Set(['.dng', '.cr2', '.cr3', '.nef', '.arw', '.raf', '.orf', '.r
 const IMG = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic', '.heif', '.hif', '.tif', '.tiff', ...RAW]);
 const HEIC = new Set(['.heic', '.heif', '.hif']);
 const VID = new Set(['.mp4', '.m4v', '.mov', '.webm', '.3gp']);
-interface Row { id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number; parts?: string | null }
+export const isImage = (n: string) => IMG.has(extname(n).toLowerCase()), isVideo = (n: string) => VID.has(extname(n).toLowerCase());
+interface Row { caption?: string | null; id: string; source: string; rel: string; name: string; kind: 'photo' | 'video'; hash: string | null; taken: number; width: number; height: number; size: number; mtime: number; lat: number | null; lon: number | null; camera: string | null; owner: string; thumb: number; deleted: number | null; fav?: number; parts?: string | null }
 /** Gehört zu einem Foto, ist aber keins für sich: Video eines Live Photos, RAW zum JPEG, bearbeitete Fassung */
 export const PARTS = ['live', 'raw', 'edited'] as const;
 export type PartKind = (typeof PARTS)[number];
@@ -146,7 +148,7 @@ export class Photos {
   }
   private albumOk = `p.id IN (SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id, json_each(a.shared) j WHERE j.value = ? UNION SELECT ap.photo_id FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE a.owner = ?)`;
   private toPhoto(r: Row): Photo {
-    return { id: r.id, name: r.name, kind: r.kind, takenAt: r.taken, width: r.width, height: r.height, size: r.size, lat: r.lat ?? undefined, lon: r.lon ?? undefined, camera: r.camera ?? undefined, favorite: Boolean(r.fav), ownerId: r.owner, hasThumb: r.thumb === 1, deletedAt: r.deleted ?? undefined, parts: r.parts ? (r.parts.split(',') as PartKind[]) : undefined };
+    return { id: r.id, name: r.name, kind: r.kind, takenAt: r.taken, width: r.width, height: r.height, size: r.size, lat: r.lat ?? undefined, lon: r.lon ?? undefined, camera: r.camera ?? undefined, favorite: Boolean(r.fav), caption: r.caption ?? undefined, ownerId: r.owner, hasThumb: r.thumb === 1, deletedAt: r.deleted ?? undefined, parts: r.parts ? (r.parts.split(',') as PartKind[]) : undefined };
   }
   list(u: NidoUser, f: { before?: number; limit?: number; q?: string; favorites?: boolean; album?: string; trash?: boolean; kind?: string }): Photo[] {
     const where: string[] = [], p: Array<string | number> = [u.id];
@@ -160,7 +162,7 @@ export class Photos {
       const m = MONTHS.findIndex((x) => x.startsWith(w) && w.length >= 3);
       if (/^(19|20)\d\d$/.test(w)) { where.push("strftime('%Y', p.taken / 1000, 'unixepoch', 'localtime') = ?"); p.push(w); }
       else if (m >= 0) { where.push("strftime('%m', p.taken / 1000, 'unixepoch', 'localtime') = ?"); p.push(String(m + 1).padStart(2, '0')); }
-      else { where.push("(p.name LIKE ? ESCAPE '\\' OR p.camera LIKE ? ESCAPE '\\' OR p.rel LIKE ? ESCAPE '\\')"); const l = `%${w.replace(/[%_\\]/g, '\\$&')}%`; p.push(l, l, l); }
+      else { where.push("(p.name LIKE ? ESCAPE '\\' OR p.camera LIKE ? ESCAPE '\\' OR p.rel LIKE ? ESCAPE '\\' OR p.caption LIKE ? ESCAPE '\\')"); const l = `%${w.replace(/[%_\\]/g, '\\$&')}%`; p.push(l, l, l, l); }
     }
     p.push(Math.min(f.limit || 300, 1000));
     return this.db.all<Row>(`SELECT p.*, fv.photo_id IS NOT NULL fav, (SELECT group_concat(kind) FROM photo_parts WHERE photo_id = p.id) parts FROM photos p LEFT JOIN favorites fv ON fv.photo_id = p.id AND fv.user_id = ? WHERE ${where.join(' AND ')} ORDER BY p.taken DESC, p.id LIMIT ?`, ...p).map((r) => this.toPhoto(r));
@@ -194,14 +196,15 @@ export class Photos {
     return keys.filter((k) => { const [kind, of, hash] = k.split(':'); return this.db.one('SELECT 1 FROM photo_parts x JOIN photos p ON p.id = x.photo_id WHERE x.kind = ? AND p.hash = ? AND x.hash = ? AND p.owner = ?', kind, of || '', hash || '', u.id); });
   }
   /** Legt einen Teil neben sein Foto. `of` ist die Prüfsumme des Fotos, das vorher hochgeladen sein muss. */
-  async uploadPart(u: NidoUser, kind: PartKind, of: string, name: string, req: IncomingMessage) {
+  uploadPart(u: NidoUser, kind: PartKind, of: string, name: string, req: IncomingMessage) { return this.takePart(u, kind, of, name, req, Number(req.headers['content-length'] || NaN)); }
+  async takePart(u: NidoUser, kind: PartKind, of: string, name: string, data: Readable, want = NaN) {
     const ext = extname(cleanName(name)).toLowerCase();
     if (!(kind === 'raw' ? RAW.has(ext) : kind === 'live' ? VID.has(ext) : IMG.has(ext) || VID.has(ext))) throw bad('Dieses Dateiformat kennt Nido Photos nicht');
     const find = () => this.db.one<Row>('SELECT * FROM photos WHERE hash = ? AND owner = ?', of, u.id);
     const missing = () => new HttpError(409, 'Das Foto dazu fehlt noch');
     const before = find();
     if (!before) throw missing();
-    const s = this.st.source(before.source), { tmp, hash, size } = await this.st.receive(req, s);
+    const s = this.st.source(before.source), { tmp, hash, size } = await this.st.store(data, s, want);
     return this.once(`${before.id}:${kind}`, async () => { try {
       const r = find(), old = r && this.db.one<PartRow>('SELECT * FROM photo_parts WHERE photo_id = ? AND kind = ?', r.id, kind);
       if (!r) throw missing();
@@ -239,6 +242,37 @@ export class Photos {
     const s = this.st.primary(), { tmp, hash, size } = await this.st.receive(req, s);
     return this.once(`${u.id}:${hash}`, () => this.keep(u, s, clean, takenAt, tmp, hash, size));
   }
+  /**
+   * Übernimmt ein Foto aus einem Import samt Angaben, die nicht in der Datei stehen.
+   * `skipSame`: Liegt dasselbe Foto schon mindestens so groß da (zum Beispiel vom iPhone gesichert), bleibt es bei dem. `better` sagt das.
+   */
+  async take(u: NidoUser, name: string, data: Readable, m: { taken?: number; lat?: number; lon?: number; caption?: string; skipSame: boolean }) {
+    const ext = extname(name).toLowerCase();
+    if (!IMG.has(ext) && !VID.has(ext)) throw bad('Dieses Dateiformat kennt Nido Photos nicht');
+    const clean = safeName(name), s = this.st.primary(), { tmp, hash, size } = await this.st.store(data, s);
+    return this.once(`${u.id}:${hash}`, async () => {
+      const dated = IMG.has(ext) && (await exifr.parse(tmp, ['DateTimeOriginal', 'CreateDate']).then((x) => Boolean(x?.DateTimeOriginal ?? x?.CreateDate), () => false));
+      const twin = m.skipSame && IMG.has(ext) ? await this.same(u, clean, tmp, hash, size) : null;
+      const r = twin ? { id: twin, duplicate: true } : await this.keep(u, s, clean, m.taken, tmp, hash, size);
+      if (twin) await fs.rm(tmp, { force: true });
+      const row = this.db.one<Row>('SELECT * FROM photos WHERE id = ?', r.id)!;
+      // Steht in der Datei kein Datum, oder wurde es bei Google geändert: deren Angabe nehmen. Kleine Abweichungen sind nur Zeitzonen.
+      if (!r.duplicate && m.taken !== undefined && (!dated || Math.abs(row.taken - m.taken) > 86400000)) this.db.run('UPDATE photos SET taken = ? WHERE id = ?', m.taken, r.id);
+      if (row.lat === null && m.lat !== undefined && m.lon !== undefined) this.db.run('UPDATE photos SET lat = ?, lon = ? WHERE id = ?', m.lat, m.lon, r.id);
+      if (!row.caption && m.caption) this.db.run('UPDATE photos SET caption = ? WHERE id = ?', m.caption, r.id);
+      return { id: r.id, hash: row.hash || '', duplicate: r.duplicate, better: Boolean(twin) };
+    });
+  }
+  /** Dasselbe Foto in anderer Datei: gleicher Name, gleiche Sekunde, gleiche Kamera, und das vorhandene ist nicht kleiner */
+  private async same(u: NidoUser, name: string, tmp: string, hash: string, size: number) {
+    if (this.db.one('SELECT 1 FROM photos WHERE hash = ? AND owner = ?', hash, u.id)) return null;
+    const x = await exifr.parse(tmp, ['DateTimeOriginal', 'Model']).catch(() => null), d = x?.DateTimeOriginal;
+    if (!(d instanceof Date) || !x.Model) return null;
+    const dim = await sharp(tmp, { failOn: 'none' }).metadata().catch(() => null), base = basename(name, extname(name)).toLowerCase(), px = (dim?.width || 0) * (dim?.height || 0);
+    if (!px) return null;
+    return this.db.all<Row>("SELECT * FROM photos WHERE owner = ? AND kind = 'photo' AND deleted IS NULL AND taken BETWEEN ? AND ?", u.id, d.getTime() - 1500, d.getTime() + 1500)
+      .find((r) => basename(r.name, extname(r.name)).toLowerCase() === base && r.camera?.endsWith(String(x.Model)) && (r.width * r.height > px || (r.width * r.height === px && r.size >= size)))?.id ?? null;
+  }
   private async keep(u: NidoUser, s: StorageSource, clean: string, takenAt: number | undefined, tmp: string, hash: string, size: number) {
     const ext = extname(clean).toLowerCase();
     const dup = this.db.one<{ id: string; deleted: number | null }>('SELECT id, deleted FROM photos WHERE hash = ? AND owner = ?', hash, u.id);
@@ -260,7 +294,9 @@ export class Photos {
     } catch (e) { await fs.rm(tmp, { force: true }); throw e; }
   }
   private timer: NodeJS.Timeout | null = null;
-  private changed() { this.timer ??= setTimeout(() => { this.timer = null; this.hub.emit({ type: 'changed', what: 'photos' }); }, 800); }
+  /** Während eines Imports kommen Tausende Fotos. Dann seltener melden, sonst laden alle Apps ständig neu. */
+  calm = false;
+  private changed() { this.timer ??= setTimeout(() => { this.timer = null; this.hub.emit({ type: 'changed', what: 'photos' }); }, this.calm ? 10000 : 800); }
 
   favorite(u: NidoUser, ids: string[], on: boolean) {
     for (const id of ids) { this.row(u, id); if (on) this.db.run('INSERT OR IGNORE INTO favorites VALUES (?,?)', u.id, id); else this.db.run('DELETE FROM favorites WHERE user_id = ? AND photo_id = ?', u.id, id); }
@@ -380,6 +416,11 @@ export class Photos {
   }
 }
 
+/** Importierte Namen können Zeichen enthalten, die auf dem NAS nicht gehen. Dort lieber ersetzen als ablehnen. */
+function safeName(n: string) {
+  const ext = extname(n).slice(0, 10), base = basename(n, extname(n)).normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').replace(/^\.+|[. ]+$/g, '').slice(0, 150) || 'Foto';
+  try { return cleanName(base + ext); } catch { return cleanName(`Foto ${base}${ext}`); }
+}
 /** Größtes JPEG aus einer RAW-Datei. Kameras legen dort eine fertige Vorschau ab. */
 async function embeddedJpeg(full: string): Promise<Buffer> {
   const all = await fs.readFile(full);

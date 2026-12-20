@@ -200,7 +200,22 @@ export interface Photo {
   deletedAt?: number;
   /** Was noch dazugehört: Video eines Live Photos, RAW-Datei, bearbeitete Fassung */
   parts?: Array<'live' | 'raw' | 'edited'>;
+  caption?: string;
 }
+/** Umzug aus Google Fotos */
+export interface PhotoImport {
+  /** Hochgeladene ZIP-Dateien, die auf den Import warten */
+  files: Array<{ name: string; size: number }>;
+  job: { done: number; total: number; reading: boolean } | null;
+  /** Angefangen und angehalten, lässt sich fortsetzen */
+  paused: boolean;
+  /** Gerade importiert jemand anderes */
+  busy: boolean;
+  at: number; text: string;
+  count: { added: number; /** lagen schon genau so da */ known: number; /** gab es schon in besserer Fassung */ better: number; trashed: number; unknown: number; albums: number; failed: number };
+  errors: string[];
+}
+
 /** Freiwilliges Backup der Fotos und Dateien in einen zweiten Ordner */
 export interface PhotoBackupConfig {
   /** Leer = noch nicht entschieden, off = bewusst nicht gewollt, zum Beispiel weil das NAS schon selbst sichert */

@@ -11,6 +11,7 @@ import { boot, findServer, signIn, signOut, useNido, pickServer } from './store'
 export * from './store';
 export { nido } from '@nido/shared/client';
 
+export { FolderPick } from './folder-pick';
 export const Logo = () => (
   <svg className="logo" viewBox="42 44 116 104" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M49.5 102 100 57.5 150.5 102" stroke="#e8a47c" strokeWidth="8.6" />

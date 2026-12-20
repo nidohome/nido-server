@@ -4,6 +4,15 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Umzug aus Google Fotos
+
+- **Import** von Exporten aus takeout.google.com, als ZIP-Dateien oder als Ordner auf dem Server. Übernimmt Originale, Alben, Favoriten, Datum, Ort, Beschreibung, Live-Videos und bei Google bearbeitete Fassungen (`server/src/storage/takeout.ts`, Adressen unter `/api/photos/import`).
+- **Angaben richtig zugeordnet:** auch bei gekürzten Dateinamen, gleichnamigen Fotos und Exporten, die über mehrere ZIP-Dateien verteilt sind.
+- **Ohne Doppelte:** Liegt ein Foto schon gleich gut oder besser auf dem Server, zum Beispiel vom iPhone, bleibt es bei dem. Abschaltbar.
+- **Unterbrechbar:** Anhalten und Neustart des Servers machen nichts, der Import geht dort weiter. Was nicht übernommen wurde, steht namentlich in der Liste.
+- Fotos haben eine Beschreibung, die Suche findet sie (`server/src/storage/photos.ts`, `server/src/core/db.ts`).
+- Neue Abhängigkeit `yauzl` zum Lesen großer ZIP-Dateien. Ordnerauswahl liegt jetzt in `packages/ui`, große Uploads melden ihren Fortschritt (`packages/shared/src/client.ts`).
+
 ## 2026-12-20 · Foto-Backup auf ein zweites Ziel, frei einstellbar
 
 - **Freiwillig:** In der Verwaltung unter *Sicherungen* einrichten oder „Brauche ich nicht“ wählen. Danach fragt Nido nicht mehr (`admin/src/photo-backup.tsx`).

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, Folder } from 'lucide-react';
-import { useFetch } from '@nido/ui';
+import { useFetch } from './index';
 
 /** Ordner auf dem Server aussuchen */
 export function FolderPick({ value, onPick }: { value: string; onPick: (p: string) => void }) {

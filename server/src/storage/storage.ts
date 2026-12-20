@@ -2,7 +2,7 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, promises as
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
-import { Transform } from 'node:stream';
+import { type Readable, Transform } from 'node:stream';
 import { basename, dirname, extname, join, sep } from 'node:path';
 import type { FileEntry, NidoUser, StorageSource } from '@nido/shared';
 import type { Config } from '../core/config.ts';
@@ -168,12 +168,12 @@ export class Storage {
     await moveAny(a.full, dest);
   }
   /** Nimmt einen Upload an: erst in eine Zwischendatei, dann ein einziger Schritt. Abgebrochenes landet nie im Ordner. */
-  async receive(req: IncomingMessage, s: StorageSource) {
+  receive(req: IncomingMessage, s: StorageSource) { return this.store(req, s, Number(req.headers['content-length'] || NaN)); }
+  async store(req: Readable, s: StorageSource, want = NaN) {
     const dir = join(s.path, TMP); await fs.mkdir(dir, { recursive: true });
     const tmp = join(dir, uid()), h = createHash('sha256'); let size = 0;
-    const want = Number(req.headers['content-length'] || NaN);
     const f = await fs.statfs(s.path).catch(() => null);
-    if (f && want > f.bavail * f.bsize - 200e6) throw new HttpError(507, 'Auf dem Speicher ist nicht genug Platz');
+    if (f && (want || 0) > f.bavail * f.bsize - 200e6) throw new HttpError(507, 'Auf dem Speicher ist nicht genug Platz');
     try {
       await pipeline(req, new Transform({ transform(c, _e, cb) { h.update(c); size += c.length; cb(null, c); } }), createWriteStream(tmp));
       if (Number.isFinite(want) && size !== want) throw bad('Der Upload ist unvollständig');

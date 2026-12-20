@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import type { PhotoBackup, PhotoBackupConfig } from '@nido/shared';
-import { Button, Confirm, Field, Sheet, Toggle, attempt, nido, size, useFetch, when } from '@nido/ui';
-import { FolderPick } from './folder-pick';
+import { Button, Confirm, Field, FolderPick, Sheet, Toggle, attempt, nido, size, useFetch, when } from '@nido/ui';
 
 const DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const KEEP: Array<[number, string]> = [[30, '30 Tage'], [90, '3 Monate'], [365, '1 Jahr'], [0, 'Für immer']];

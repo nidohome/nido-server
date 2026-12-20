@@ -49,6 +49,17 @@ export class NidoClient {
     return h;
   }
 
+  /** Große Datei schicken und dabei den Fortschritt melden, das kann fetch nicht */
+  upload(path: string, file: Blob, onProgress: (sent: number) => void, signal?: AbortSignal): Promise<void> {
+    return new Promise((ok, fail) => {
+      const x = new XMLHttpRequest(); x.open('PUT', this.base + path); x.withCredentials = this.sameOrigin;
+      for (const [k, v] of Object.entries(this.headers({ 'Content-Type': 'application/octet-stream' }))) x.setRequestHeader(k, v);
+      x.upload.onprogress = (e) => onProgress(e.loaded);
+      x.onload = () => { let error = ''; try { error = JSON.parse(x.responseText).error; } catch {} if (x.status === 200) ok(); else fail(new NidoError(error || 'Das hat nicht geklappt', x.status)); };
+      x.onerror = () => fail(new NidoError('Die Verbindung ist abgebrochen', 0)); x.onabort = () => fail(new NidoError('Angehalten', 0));
+      signal?.addEventListener('abort', () => x.abort()); x.send(file);
+    });
+  }
   async raw(path: string, init: RequestInit = {}): Promise<Response> {
     let res: Response;
     try {

@@ -21,6 +21,7 @@ import { Media } from './storage/media.ts';
 import { Mirror } from './storage/mirror.ts';
 import { Photos } from './storage/photos.ts';
 import { Storage } from './storage/storage.ts';
+import { Takeout } from './storage/takeout.ts';
 import { errText, uid } from './core/util.ts';
 
 async function certificate(cfg: Config) {
@@ -41,7 +42,7 @@ export async function startNido(over: Partial<Config> = {}) {
   const restored = applyRestore(cfg.dataDir), db = new Db(cfg.dataDir), auth = new Auth(db), hub = new Hub(cfg, db, auth), auto = new Automations(hub);
   // Nach dem Zurückspielen fehlt, was danach dazukam. Für die Apps darf das nicht wie „gelöscht“ aussehen.
   if (restored) db.set('photos.epoch', uid());
-  const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub), mirror = cfg.storage ? new Mirror(cfg, db, hub, storage, photos) : null;
+  const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub), mirror = cfg.storage ? new Mirror(cfg, db, hub, storage, photos) : null, takeout = new Takeout(db, hub, storage, photos);
   // Der Server bringt nur die Verwaltung mit. Die anderen Web-Apps gibt es nur, wenn NIDO_WEB auf sie zeigt.
   const web = [...['photos', 'files', 'media', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: join(cfg.webDir, n) })), ...(cfg.home ? [{ prefix: '/', dir: join(cfg.webDir, 'dashboard') }] : [])]
     .filter((a) => cfg.webDir && existsSync(join(a.dir, 'index.html')));
@@ -53,11 +54,11 @@ export async function startNido(over: Partial<Config> = {}) {
   const stop = () => (closing ??= (async () => {
     clearInterval(hourly); clearInterval(nasTimer); quiet?.(); auto.stop(); link.close(); live.close();
     for (const s of servers) { s.close(); s.closeAllConnections(); }
-    await mirror?.close(); await hub.plugins.stopAll(); await connect.stop(); hub.close(); db.close();
+    await takeout.close(); await mirror?.close(); await hub.plugins.stopAll(); await connect.stop(); hub.close(); db.close();
   })());
   // Docker und Nido OS starten den Dienst nach dem Beenden von selbst neu
   const restart = () => { void stop().then(() => process.exit(0)); };
-  routes(router, { cfg, hub, auto, storage, photos, media, connect, backups, link, mirror, restart });
+  routes(router, { cfg, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout, restart });
 
   const http = createServer((q, s) => void router.handle(q, s));
   // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten
@@ -91,8 +92,8 @@ export async function startNido(over: Partial<Config> = {}) {
   };
   const nasTimer = setInterval(() => void nasSpace(), 60000);
   const hourly = setInterval(() => void chores(), 3600000);
-  void chores().then(() => mirror?.tick());
-  return { cfg, db, auth, hub, auto, storage, photos, media, connect, backups, link, mirror, stop };
+  void chores().then(() => { mirror?.tick(); if (cfg.storage) void takeout.resume(); });
+  return { cfg, db, auth, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout, stop };
 }
 
 if (import.meta.main) {
