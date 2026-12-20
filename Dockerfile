@@ -15,12 +15,16 @@ RUN npm run build
 FROM deps AS prod
 RUN npm ci --ignore-scripts --omit=dev -w @nido/server
 
+# Für den Zugriff von unterwegs ohne Portfreigabe. Läuft nur, wenn man es in der Verwaltung einschaltet.
+FROM tailscale/tailscale:stable AS tailscale
+
 FROM node:24-trixie-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends wireguard-tools iproute2 tini \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /nido
 ENV NODE_ENV=production NIDO_DATA=/data
+COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/
 COPY --from=prod /nido/node_modules node_modules
 COPY package.json ./
 COPY packages/shared packages/shared

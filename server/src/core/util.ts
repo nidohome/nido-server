@@ -40,10 +40,12 @@ export function oneOf<T extends string>(v: unknown, list: readonly T[], name: st
 /** IP ohne IPv4-in-IPv6-Vorsatz */
 export const cleanIp = (ip = '') => ip.replace(/^::ffff:/, '');
 export const WG_PREFIX = '10.86.0.';
+/** Adressen von Tailscale, 100.64.0.0/10 und das feste IPv6-Netz */
+export const isTailnetIp = (ip: string) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip) || /^fd7a:115c:a1e0:/i.test(ip);
 /** Im eigenen Netz? Der VPN-Tunnel zählt ausdrücklich als „unterwegs“. */
 export function isLocalIp(raw?: string): boolean {
   const ip = cleanIp(raw);
-  if (ip.startsWith(WG_PREFIX)) return false;
+  if (ip.startsWith(WG_PREFIX) || isTailnetIp(ip)) return false;
   if (ip === '::1' || ip.startsWith('127.')) return true;
   if (ip.startsWith('10.') || ip.startsWith('192.168.') || ip.startsWith('169.254.')) return true;
   const m = /^172\.(\d+)\./.exec(ip);

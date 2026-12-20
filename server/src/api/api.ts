@@ -13,19 +13,20 @@ import type { Link } from '../network/link.ts';
 import { lanAddresses } from '../network/mdns.ts';
 import type { Media } from '../storage/media.ts';
 import type { Mirror } from '../storage/mirror.ts';
+import type { Tailnet } from '../network/tailnet.ts';
 import type { Takeout } from '../storage/takeout.ts';
 import { PARTS, type PartKind, type Photos } from '../storage/photos.ts';
 import { type Storage, sendFile } from '../storage/storage.ts';
 import { HttpError, bad, forbidden, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
-  const { cfg, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout } = s, { auth, plugins } = hub;
+  const { cfg, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet } = s, { auth, plugins } = hub;
 
   const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
     const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
@@ -365,6 +366,15 @@ export function routes(r: Router, s: Services) {
   r.add('open', 'POST /api/link/drop', (c) => { fromHome(c); link.drop(); });
 
   // ---- Nido Connect ----
+  // ---- Von unterwegs ohne Portfreigabe ----
+  r.add('admin', 'GET /api/tailnet', () => tailnet.status());
+  r.add('admin', 'PATCH /api/tailnet', async (c) => { const on = bool((await c.json()).on, 'Status'); await tailnet.set(on); hub.audit(c.who, 'Von unterwegs', `Tailscale ${on ? 'eingeschaltet' : 'ausgeschaltet'}`); });
+  r.add('admin', 'POST /api/tailnet/logout', async (c) => { await tailnet.logout(); hub.audit(c.who, 'Von unterwegs', 'bei Tailscale abgemeldet'); });
+  /** Unter welchen Adressen eine App diesen Server erreicht, zu Hause und unterwegs. Das Zertifikat ist überall dasselbe. */
+  r.add('member', 'GET /api/reach', async () => {
+    const url = (h: string) => `https://${h}:${cfg.httpsPort}`;
+    return { home: cfg.httpsPort > 0 ? [...lanAddresses(), ...(cfg.mdns ? [`${cfg.host}.local`] : [])].map(url) : [], away: cfg.httpsPort > 0 ? [await tailnet.address(), connect.address].filter(Boolean).map(url) : [] };
+  });
   r.add('admin', 'GET /api/connect', () => connect.status());
   r.add('admin', 'PATCH /api/connect', async (c) => {
     const b = await c.json(); await connect.configure(bool(b.enabled, 'Status'), optStr(b.host, 'Adresse', 200) || '', b.port === undefined ? cfg.wgPort : num(b.port, 'Port', 1024, 65535));

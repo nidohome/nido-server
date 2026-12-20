@@ -90,8 +90,8 @@ Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fot
 - Es gibt keine Standard-Passwörter. Ohne PIN macht Nido keine Tür auf.
 - Jedes Gerät hat seinen eigenen Zugang und lässt sich in der Verwaltung sperren.
 - Im Heimnetz läuft Nido über HTTP, verschlüsselt über `https://nido.local:8443` mit eigenem Zertifikat.
-- Die Ports 8080 und 8443 nie im Router freigeben. Für unterwegs ist Nido Connect (WireGuard) da.
+- Die Ports 8080 und 8443 nie im Router freigeben. Für unterwegs gibt es in der Verwaltung zwei Wege: Tailscale (ohne Portfreigabe) und Nido Connect (WireGuard, mit einem freien Port).
 
 ## Stand
 
-Automatische Tests laufen durch. Docker, Nido Connect und echte Geräte sind noch nicht getestet.
+Automatische Tests laufen durch. Docker, Tailscale, Nido Connect und echte Geräte sind noch nicht getestet.

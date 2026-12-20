@@ -204,6 +204,17 @@ export interface Photo {
   /** Länge eines Videos in Sekunden, sobald eine App sie gemeldet hat */
   duration?: number;
 }
+/** Zugriff von unterwegs über Tailscale */
+export interface TailnetState {
+  /** Nido kann Tailscale hier selbst starten */
+  supported: boolean;
+  /** Tailscale läuft schon auf dem Gerät, unabhängig von Nido */
+  extern: boolean;
+  /** login = jemand muss sich anmelden, approve = im Tailscale-Konto noch freigeben */
+  state: 'off' | 'starting' | 'login' | 'approve' | 'online' | 'error';
+  authUrl: string; qr: string; ip: string; name: string; expiresAt: number; error: string; port: number;
+}
+
 /** Umzug aus Google Fotos */
 export interface PhotoImport {
   /** Hochgeladene ZIP-Dateien, die auf den Import warten */

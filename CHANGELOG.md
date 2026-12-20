@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Von unterwegs ohne Portfreigabe
+
+- **Tailscale, freiwillig:** In der Verwaltung unter *Von unterwegs* einschalten und per Link oder QR-Code anmelden. Läuft Tailscale auf dem Gerät schon, erkennt Nido es von allein (`server/src/network/tailnet.ts`, `admin/src/tailnet.tsx`).
+- Nido lässt Firewall, DNS und Routen des Geräts in Ruhe und meldet sich, bevor die Anmeldung bei Tailscale abläuft.
+- `GET /api/reach` nennt Apps ihre Wege zum Server, zu Hause und unterwegs.
+- **Sicherheit:** Zugriffe über Tailscale zählen immer als „unterwegs“, auch über IPv6. Sonst hätten dort die Regeln für zu Hause gegolten, zum Beispiel beim Öffnen von Türen (`server/src/core/util.ts`).
+- `Dockerfile` bringt Tailscale mit. In `deploy/docker-compose.yml` muss dafür `/dev/net/tun` freigegeben werden.
+
 ## 2026-12-20 · Originale prüfen, bevor das Handy sie löscht
 
 - `POST /api/photos/verify`: Der Server liest Original und alles, was dazugehört, von der Platte und vergleicht die Prüfsumme. Nur was heil ist, darf eine App auf dem Handy löschen. Die Antwort sagt auch, ob es ein aktuelles Foto-Backup gibt (`server/src/storage/photos.ts`).

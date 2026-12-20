@@ -1,11 +1,12 @@
 import mdns from 'multicast-dns';
 import { networkInterfaces } from 'node:os';
+import { isTailnetIp } from '../core/util.ts';
 
 export function lanAddresses(): string[] {
   const out: string[] = [];
   for (const [name, list] of Object.entries(networkInterfaces())) {
     if (/^(docker|br-|veth|wg|vEthernet|VirtualBox|VMware)/i.test(name)) continue;
-    for (const a of list || []) if (a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')) out.push(a.address);
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.') && !isTailnetIp(a.address)) out.push(a.address);
   }
   return out;
 }

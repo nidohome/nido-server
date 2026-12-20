@@ -81,6 +81,8 @@ export class Connect {
     await run('wg-quick', ['down', f]).catch(() => {});
     if (this.state.enabled) await run('wg-quick', ['up', f]).catch((e) => { console.error('Nido Connect:', errText(e)); throw bad('WireGuard ließ sich nicht starten. Der Container braucht dafür die Rechte aus der docker-compose.yml (NET_ADMIN).'); });
   }
+  /** Adresse im Tunnel, leer wenn er aus ist */
+  get address() { return this.state.enabled ? `${WG_PREFIX}1` : ''; }
   async start() { if (this.state.enabled) await this.apply().catch(() => {}); }
   async stop() { if (process.platform === 'linux' && this.state.enabled) await run('wg-quick', ['down', join(this.dir, 'wg0.conf')]).catch(() => {}); }
 

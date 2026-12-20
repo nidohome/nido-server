@@ -18,3 +18,4 @@ pre { white-space: pre-wrap; word-break: break-all; background: rgba(0, 0, 0, 0.
 .backline { display: none; }
 @media (max-width: 860px) { .shell { display: block; } .side { display: none; } .admin { padding: calc(16px + var(--safe-t)) 18px 60px; } .backline { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; color: var(--accent); font-weight: 500; } }
 @media (min-width: 861px) { .menu-card { display: none; } }
+.steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; } .steps a { color: var(--accent); }

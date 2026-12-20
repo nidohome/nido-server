@@ -16,7 +16,9 @@ services:
     restart: unless-stopped
     network_mode: host
     cap_drop: [ALL]
-    # NET_ADMIN nur für Nido Connect (WireGuard). Der Rest, damit der Server Dateien auf dem Speicher anlegen darf.
+    # Für den Zugriff von unterwegs ohne Portfreigabe (Tailscale) das # entfernen. Gibt es /dev/net/tun auf dem NAS nicht, startet der Container damit nicht.
+    # devices: [/dev/net/tun]
+    # NET_ADMIN nur für den Zugriff von unterwegs (Tailscale, WireGuard). Der Rest, damit der Server Dateien auf dem Speicher anlegen darf.
     cap_add: [NET_ADMIN, CHOWN, DAC_OVERRIDE, FOWNER]
     security_opt: ["no-new-privileges:true"]
     environment:

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Archive, Boxes, Check, ChevronLeft, ChevronRight, CircleDashed, Download, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
-import type { PhotoBackup, AuditEntry, NidoDevice, Room, StorageSource } from '@nido/shared';
+import type { PhotoBackup, TailnetState, AuditEntry, NidoDevice, Room, StorageSource } from '@nido/shared';
 import { Button, Confirm, Empty, Field, FolderPick, Gate, Logo, Sheet, Toggle, TopBar, attempt, mount, nido, size, toast, useFetch, useNido, when } from '@nido/ui';
 import { Automations } from './automations';
 import { LinkPage } from './link';
+import { TailnetCard } from './tailnet';
 import { PhotoBackupCard } from './photo-backup';
 import { People } from './people';
 import { Plugins } from './plugins';
@@ -13,13 +14,13 @@ import './admin.css';
 type Page = 'start' | 'devices' | 'people' | 'automations' | 'plugins' | 'storage' | 'connect' | 'backups' | 'log' | 'settings' | 'link';
 const ALL: Array<[Page, string, LucideIcon]> = [['start', 'Übersicht', Gauge], ['devices', 'Geräte & Räume', Lightbulb], ['automations', 'Abläufe', Workflow], ['people', 'Personen', Users], ['storage', 'Speicher', HardDrive], ['link', 'Verknüpfen', Link2], ['plugins', 'Erweiterungen', Puzzle], ['connect', 'Von unterwegs', Globe], ['backups', 'Sicherungen', Archive], ['log', 'Protokoll', ScrollText], ['settings', 'Einstellungen', Settings2]];
 /** Seiten, die es auf diesem Server gibt. Geräte gehören zu Nido Home, Ordner zu Nido Speicher. */
-const useNav = () => { const s = useNido().snap!, home = s.modules.includes('home'), disk = s.services.includes('photos'); return ALL.filter(([p]) => (['devices', 'automations', 'plugins', 'connect'].includes(p) ? home : p === 'storage' ? disk : true)); };
+const useNav = () => { const s = useNido().snap!, home = s.modules.includes('home'), disk = s.services.includes('photos'); return ALL.filter(([p]) => (['devices', 'automations', 'plugins'].includes(p) ? home : p === 'storage' ? disk : true)); };
 type ConnectState = { enabled: boolean; host: string; port: number; active: boolean; supported: boolean; peers: Array<{ id: string; name: string; userId: string; createdAt: number; lastSeen: number }> };
 type Backup = { name: string; size: number; at: number };
 
 function Start({ go }: { go: (p: Page) => void }) {
-  const s = useNido().snap!, NAV = useNav(), home = s.modules.includes('home'), disk = s.services.includes('photos'), st = useFetch<StorageSource[]>(disk ? '/api/storage' : null, ['storage']), c = useFetch<ConnectState>(home ? '/api/connect' : null), pb = useFetch<PhotoBackup>(s.modules.includes('storage') ? '/api/photo-backup' : null, ['backup']), b = useFetch<Backup[]>('/api/backups'), lost = s.devices.filter((d) => !d.online);
-  const todo = ([[s.rooms.length > 0, 'devices', 'Räume anlegen', 'Damit jedes Gerät seinen Platz hat'], [s.devices.length > 0, 'devices', 'Geräte suchen', 'WiZ, Hue, Govee, Shelly und mehr'], [Boolean(st.data?.some((x) => x.primary)), 'storage', 'Speicher wählen', 'Für Fotos, Dateien und Filme'], [!pb.data || pb.data.config.choice !== '', 'backups', 'Foto-Backup entscheiden', 'Zweite Kopie deiner Fotos, oder bewusst ohne'], [Boolean(s.link), 'link', home ? 'Nido Speicher verknüpfen' : 'Mit Nido Home verknüpfen', home ? 'Für Fotos, Dateien und Filme, zum Beispiel auf dem NAS' : 'Damit sich alle nur einmal anmelden'], [s.users.length > 1, 'people', 'Familie oder Tablet einladen', 'Mit einem QR-Code, ohne App-Store'], [Boolean(c.data?.enabled), 'connect', 'Zugriff von unterwegs', 'Direkt nach Hause, ohne fremde Cloud']] as Array<[boolean, Page, string, string]>).filter((t) => NAV.some((n) => n[0] === t[1]) && !(t[1] === 'link' && home && s.modules.includes('storage'))), open = todo.filter((t) => !t[0]).length;
+  const s = useNido().snap!, NAV = useNav(), home = s.modules.includes('home'), disk = s.services.includes('photos'), st = useFetch<StorageSource[]>(disk ? '/api/storage' : null, ['storage']), c = useFetch<ConnectState>(home ? '/api/connect' : null), tn = useFetch<TailnetState>('/api/tailnet'), pb = useFetch<PhotoBackup>(s.modules.includes('storage') ? '/api/photo-backup' : null, ['backup']), b = useFetch<Backup[]>('/api/backups'), lost = s.devices.filter((d) => !d.online);
+  const todo = ([[s.rooms.length > 0, 'devices', 'Räume anlegen', 'Damit jedes Gerät seinen Platz hat'], [s.devices.length > 0, 'devices', 'Geräte suchen', 'WiZ, Hue, Govee, Shelly und mehr'], [Boolean(st.data?.some((x) => x.primary)), 'storage', 'Speicher wählen', 'Für Fotos, Dateien und Filme'], [!pb.data || pb.data.config.choice !== '', 'backups', 'Foto-Backup entscheiden', 'Zweite Kopie deiner Fotos, oder bewusst ohne'], [Boolean(s.link), 'link', home ? 'Nido Speicher verknüpfen' : 'Mit Nido Home verknüpfen', home ? 'Für Fotos, Dateien und Filme, zum Beispiel auf dem NAS' : 'Damit sich alle nur einmal anmelden'], [s.users.length > 1, 'people', 'Familie oder Tablet einladen', 'Mit einem QR-Code, ohne App-Store'], [Boolean(c.data?.enabled) || (tn.data?.state ?? 'online') === 'online', 'connect', 'Zugriff von unterwegs', 'Ohne Portfreigabe, in ein paar Minuten']] as Array<[boolean, Page, string, string]>).filter((t) => NAV.some((n) => n[0] === t[1]) && !(t[1] === 'link' && home && s.modules.includes('storage'))), open = todo.filter((t) => !t[0]).length;
   const last = b.data?.[0];
   return <><div className="stats">{home && <><div><b className="num">{s.devices.length}</b><span>{s.devices.length === 1 ? 'Gerät' : 'Geräte'}{lost.length ? `, ${lost.length} nicht erreichbar` : ''}</span></div><div><b className="num">{s.automations.filter((a) => a.enabled).length}</b><span>aktive Abläufe</span></div></>}<div><b className="num">{s.users.length}</b><span>Personen und Tablets</span></div>{st.data?.filter((x) => x.primary && x.free).map((x) => <div key={x.id}><b className="num">{size(x.free!)}</b><span>frei auf {x.name}</span></div>)}</div>
     {(st.data || !disk) && (c.data || !home) && open > 0 && <div className="card list">{todo.map(([done, p, t, d]) => <button key={t} className={`todo${done ? ' done' : ''}`} onClick={() => go(p)}>{done ? <Check size={21} /> : <CircleDashed size={21} />}<div className="grow"><h3>{t}</h3>{!done && <p className="small dim">{d}</p>}</div>{!done && <ChevronRight size={18} className="dim" />}</button>)}</div>}
@@ -77,11 +78,15 @@ function StoragePage() {
     {ed !== undefined && <SourceSheet x={ed} first={!data?.length} onClose={() => setEd(undefined)} />}</>;
 }
 
+function AwayPage() {
+  const home = useNido().snap!.modules.includes('home');
+  return <div className="stack" style={{ gap: 26 }}><TailnetCard />{home && <section className="stack"><div className="sec"><h2>Nido Connect</h2></div><ConnectPage /></section>}</div>;
+}
 function ConnectPage() {
   const { data, error, refresh } = useFetch<ConnectState>('/api/connect'), { snap } = useNido(), [f, setF] = useState<{ host: string; port: string } | null>(null), [chk, setChk] = useState<{ kind: string; text: string; router: boolean } | null>(null), [add, setAdd] = useState(false), [name, setName] = useState(''), [who, setWho] = useState(snap!.me.id), [res, setRes] = useState<{ config: string; qr: string; address: string } | null>(null);
   if (!data) return <p className="dim">{error || 'Lädt …'}</p>;
   const v = f || { host: data.host, port: String(data.port) }, save = (enabled: boolean) => attempt(async () => { await nido.patch('/api/connect', { enabled, host: v.host.trim(), port: Number(v.port) }); setF(null); refresh(); }, enabled ? 'Nido Connect ist an' : 'Nido Connect ist aus');
-  return <><div className="head"><p className="dim">Nido Connect verbindet dein Handy über WireGuard direkt mit zu Hause. Kein fremder Server sieht mit.</p><Toggle on={data.enabled} label="Nido Connect" onChange={(on) => void save(on)} /></div>
+  return <><div className="head"><p className="dim">Für Geübte: verbindet dein Handy über WireGuard direkt mit zu Hause, ganz ohne anderen Anbieter. Dafür muss im Router ein Port frei sein.</p><Toggle on={data.enabled} label="Nido Connect" onChange={(on) => void save(on)} /></div>
     {!data.supported && <p className="card" style={{ marginBottom: 14 }}>Dieser Server läuft unter Windows oder macOS. Die Einrichtung geht, der Tunnel selbst startet aber nur auf Linux, also im Docker-Container auf dem NAS oder mit Nido OS.</p>}
     {data.supported && data.enabled && !data.active && <p className="card err" style={{ marginBottom: 14 }}>Der Tunnel läuft nicht. Dem Container fehlt wahrscheinlich das Recht NET_ADMIN.</p>}
     <div className="card stack"><h2>1. Anschluss prüfen</h2>{chk && <p className={chk.kind === 'ok' ? 'ok' : ''}>{chk.text}</p>}<div className="row wrap"><Button busyText="Prüfe …" onClick={() => attempt(async () => setChk(await nido.get('/api/connect/check')))}>Prüfen</Button>{chk?.router && <Button onClick={() => attempt(() => nido.post('/api/connect/open-port', {}), 'Der Router hat den Port freigegeben')}>Port {data.port} im Router freigeben</Button>}</div>
@@ -122,6 +127,6 @@ function App() {
   const go = (p: Page) => { location.hash = p; window.scrollTo(0, 0); };
   return <div className="shell"><nav className="side" aria-label="Verwaltung"><div className="brand"><Logo /><b>Nido</b></div>{NAV.map(([p, n, I]) => <button key={p} aria-current={page === p ? 'page' : undefined} onClick={() => go(p)}><I size={19} strokeWidth={1.8} />{n}</button>)}</nav>
     <main className="admin" key={page}>{page !== 'start' && <button className="backline" onClick={() => go('start')}><ChevronLeft size={18} />Verwaltung</button>}<TopBar title={page === 'start' ? 'Verwaltung' : ALL.find((n) => n[0] === page)![1]} />
-      {{ start: () => <Start go={go} />, devices: () => <Devices go={go} />, people: () => <People />, automations: () => <Automations />, plugins: () => <Plugins />, storage: () => <StoragePage />, link: () => <LinkPage />, connect: () => <ConnectPage />, backups: () => <Backups />, log: () => <Log />, settings: () => <SettingsPage /> }[page]()}</main></div>;
+      {{ start: () => <Start go={go} />, devices: () => <Devices go={go} />, people: () => <People />, automations: () => <Automations />, plugins: () => <Plugins />, storage: () => <StoragePage />, link: () => <LinkPage />, connect: () => <AwayPage />, backups: () => <Backups />, log: () => <Log />, settings: () => <SettingsPage /> }[page]()}</main></div>;
 }
 mount(<Gate need="admin" setup={<Setup onDone={() => { location.hash = 'start'; }} />}><App /></Gate>);
