@@ -296,6 +296,10 @@ export function routes(r: Router, s: Services) {
   // ---- Nido Photos ----
   const ids = (b: Record<string, unknown>) => strList(b.ids, 'Auswahl');
   r.add('member', 'GET /api/photos', (c) => photos.list(c.who.user, { before: Number(c.q('before')) || undefined, limit: Number(c.q('limit')) || undefined, q: c.q('q').slice(0, 100), favorites: c.q('favorites') === '1', album: c.q('album') || undefined, trash: c.q('trash') === '1', kind: c.q('kind') }));
+  r.add('member', 'GET /api/photos/space', async (c) => {
+    const main = (await storage.withStatus()).find((s) => s.primary);
+    return { ...photos.space(c.who.user), free: main?.online ? main.free : undefined, total: main?.online ? main.total : undefined };
+  });
   r.add('member', 'GET /api/photos/places', (c) => photos.places(c.who.user));
   r.add('any', 'GET /api/photos/slideshow', (c) => photos.slideshow(c.who.user));
   r.add('member', 'GET /api/photos/progress', () => photos.progress);

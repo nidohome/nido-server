@@ -4,6 +4,11 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Platz der eigenen Fotos
+
+- `GET /api/photos/space` sagt, wie viel Platz die eigenen Fotos, Videos und der Papierkorb belegen und wie viel frei ist.
+  Live-Videos, RAW und bearbeitete Fassungen zählen mit (`server/src/storage/photos.ts`).
+
 ## 2026-12-20 · Gelöscht oder verloren
 
 - Der Server merkt sich, was jemand absichtlich endgültig gelöscht hat (`photo_purged`). Apps unterscheiden so gelöschte von verlorenen Fotos: Verlorenes sichern sie neu, Gelöschtes nur auf Wunsch (`server/src/storage/photos.ts`).

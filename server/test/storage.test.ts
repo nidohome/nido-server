@@ -127,6 +127,12 @@ test('Absichtlich gelöscht ist etwas anderes als verloren', async () => {
   await admin.ok('POST', '/api/photos/unpurge', { hashes: [h] }); assert.deepEqual((await ask()).purged, [h], 'nur für sich selbst'); await ben.ok('POST', '/api/photos/unpurge', { hashes: [h] }); assert.deepEqual(await ask(), { have: [], purged: [], parts: [] });
   const again = (await ben.ok('PUT', '/api/photos?name=P.jpg', a)).id; s.db.run('DELETE FROM photos WHERE id = ?', again); assert.deepEqual(await ask(), { have: [], purged: [], parts: [] }, 'verloren, nicht gelöscht');
 });
+test('Platz der eigenen Fotos, getrennt nach Art und Papierkorb', async () => {
+  const before = await ben.ok('GET', '/api/photos/space'), other = await admin.ok('GET', '/api/photos/space'), a = new Uint8Array(await jpg('#123abc', '2020:01:02 10:00:00')), { id } = await ben.ok('PUT', '/api/photos?name=Platz.jpg', a);
+  const now = await ben.ok('GET', '/api/photos/space'); assert.equal(now.photos.count, before.photos.count + 1); assert.equal(now.photos.bytes, before.photos.bytes + a.length); assert.ok(now.total > now.free && now.free > 0);
+  await ben.ok('POST', '/api/photos/trash', { ids: [id], on: true }); const gone = await ben.ok('GET', '/api/photos/space'); assert.equal(gone.photos.bytes, before.photos.bytes); assert.equal(gone.trash.bytes, before.trash.bytes + a.length);
+  assert.deepEqual((await admin.ok('GET', '/api/photos/space')).photos, other.photos); await ben.ok('POST', '/api/photos/purge', { ids: [id] });
+});
 test('Media erkennt Serien und merkt sich die Stelle', async () => {
   await ben.ok('POST', '/api/media/scan', {}); const m = (await ben.ok('GET', '/api/media')).find((x: any) => x.kind === 'episode'); assert.equal(m.group, 'Dark'); assert.equal(m.episode, 2); assert.equal(m.title, 'Lügen');
   await ben.ok('POST', `/api/media/${m.id}/progress`, { sec: 42 }); assert.equal((await ben.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 42); assert.equal((await admin.ok('GET', '/api/media')).find((x: any) => x.id === m.id).positionSec, 0);

@@ -245,6 +245,13 @@ export class Photos {
       return { id: r.id, duplicate: false, size };
     } catch (e) { await fs.rm(tmp, { force: true }); throw e; } });
   }
+  /** Wie viel Platz die eigenen Fotos belegen, samt Live-Video, RAW und bearbeiteter Fassung */
+  space(u: NidoUser) {
+    const sum = { photos: { count: 0, bytes: 0 }, videos: { count: 0, bytes: 0 }, trash: { count: 0, bytes: 0 } };
+    for (const r of this.db.all<{ kind: string; gone: number; n: number; bytes: number }>(`SELECT kind, deleted IS NOT NULL gone, COUNT(*) n, SUM(size + COALESCE((SELECT SUM(size) FROM photo_parts WHERE photo_id = photos.id), 0)) bytes
+      FROM photos WHERE owner = ? GROUP BY kind, gone`, u.id)) { const x = r.gone ? sum.trash : r.kind === 'video' ? sum.videos : sum.photos; x.count += r.n; x.bytes += r.bytes; }
+    return sum;
+  }
   /** Davon hat jemand hier absichtlich endgültig gelöscht */
   purged(u: NidoUser, hashes: string[]) { return hashes.filter((h) => this.db.one('SELECT 1 FROM photo_purged WHERE owner = ? AND hash = ?', u.id, h) && !this.db.one('SELECT 1 FROM photos WHERE owner = ? AND hash = ?', u.id, h)); }
   /** Doch wieder sichern */
