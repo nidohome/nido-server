@@ -3,6 +3,9 @@ const app = document.getElementById('app'), token = location.pathname.split('/')
 let key = '';
 try { key = sessionStorage.getItem(token) || ''; } catch { /* Privater Modus ohne Speicher */ }
 
+// Aus dem QR-Code am Fernseher: Der Schlüssel steht hinter dem # und ersetzt das Passwort
+if (location.hash.startsWith('#k=')) { key = location.hash.slice(3); try { sessionStorage.setItem(token, key); } catch { /* geht auch ohne */ } history.replaceState(null, '', location.pathname); }
+
 const ICON = { close: 'M6 6l12 12M18 6L6 18', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', save: 'M12 4v11m-5-5l5 5 5-5M5 20h14', add: 'M12 5v14M5 12h14', play: 'M8 5v14l11-7z' };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');

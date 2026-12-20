@@ -4,6 +4,13 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Live-Album für Feiern
+
+- Diashow für Fernseher und Beamer zu jedem geteilten Link: Neue Fotos erscheinen nach wenigen Sekunden, Gelöschtes verschwindet.
+  Ein QR-Code führt Gäste ohne Passwort zum Hochladen (`server/src/guest/live.*`, `server/src/storage/links.ts`).
+- Fernseher verbinden sich über `/tv` mit einem sechsstelligen Code, nur im eigenen WLAN.
+- Die Diashow hat einen eigenen Schlüssel. Sie zeigt Vorschauen und Videos, aber keine Originale von Fotos.
+
 ## 2026-12-20 · Upload-Links für Gäste
 
 - Ein Link auf ein Album kann Gästen auch das Hochladen erlauben, mit oder ohne Blick auf die vorhandenen Fotos. Je Link gilt ein

@@ -37,7 +37,7 @@ export const isSecure = (req: IncomingMessage) => Boolean((req.socket as { encry
 /** Bilder und Videos, die auch mit dem kurzlebigen Medien-Schlüssel laden */
 const MEDIA_PATH = /^\/api\/(files\/content|photos\/[^/]+\/[^/]+|media\/[^/]+\/stream)$/;
 /** Links für Leute ohne Konto: einzelne Dateien und Fotos */
-const GUEST_PATH = /^\/[sl]\//;
+const GUEST_PATH = /^\/([sl]\/|tv(\/|$))/;
 const rank: Record<Role, number> = { admin: 3, member: 2, guest: 1, wall: 1 };
 const needs: Record<Level, number> = { open: 0, any: 1, member: 2, admin: 3 };
 

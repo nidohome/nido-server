@@ -72,3 +72,22 @@ test('Hochladen: in das Album, mit Namen, aber nicht mehr als erlaubt', async ()
   assert.equal((await guest.req('PUT', `/l/${only}/upload?name=e.jpg`, await jpg('#0f0f0f'))).status, 200);
   const look = tok(await make({ albumId: id })); assert.equal((await guest.req('PUT', `/l/${look}/upload?name=e.jpg`, b)).status, 403); await admin.ok('DELETE', `/api/photos/links/${l.id}`); assert.equal((await up('e.jpg', b)).status, 404);
 });
+
+test('Live-Album: eigener Schlüssel, Neues und Gelöschtes, QR-Code ohne Passwort', async () => {
+  const { id } = await admin.ok('POST', '/api/albums', { name: 'Feier live' }); await admin.ok('PATCH', `/api/albums/${id}`, { add: [mine[0]] });
+  const l = await make({ albumId: id, upload: true, look: false, password: 'geheim' }), t = tok(l); assert.equal((await guest.req('GET', `/l/${t}/live/info?tv=`)).status, 403);
+  assert.equal((await ben.req('POST', `/api/photos/links/${l.id}/live`, {})).status, 404); const x = await admin.ok('POST', `/api/photos/links/${l.id}/live`, {}), tv = x.url.split('#')[1]; assert.equal((await admin.ok('POST', `/api/photos/links/${l.id}/live`, {})).url, x.url, 'bleibt gleich'); assert.match(x.qr, /<svg/); assert.match(x.tv, /\/tv$/);
+  const info = (v = '', k = tv) => guest.req('GET', `/l/${t}/live/info?tv=${k}&v=${v}`); for (const k of ['', 'falsch', t]) assert.equal((await info('', k)).status, 403);
+  let d = (await info()).data; assert.equal(d.name, 'Urlaub'); assert.deepEqual(d.photos.map((p: any) => p.id), [mine[0]]); assert.deepEqual((await info(d.v)).data, { same: true }); assert.equal((await guest.req('GET', `/l/${t}/p/${mine[0]}/preview?tv=${tv}`)).status, 200); assert.equal((await guest.req('GET', `/l/${t}/p/${mine[0]}/preview?tv=falsch`)).status, 403); assert.equal((await guest.req('GET', `/l/${t}/p/${mine[0]}/file?tv=${tv}`)).status, 403, 'kein Original');
+  // Der QR-Code führt hinein, ohne dass jemand das Passwort tippt, aber nicht zu den Fotos
+  const key = x.join.split('#k=')[1]; const g = await guest.ok('GET', `/l/${t}/info?k=${key}`); assert.equal(g.locked, false); assert.deepEqual(g.photos, []); assert.equal((await guest.req('PUT', `/l/${t}/upload?k=${key}&name=neu.jpg&by=Tom`, await jpg('#fa8072'))).status, 200);
+  const n = (await info(d.v)).data; assert.equal(n.photos.length, 2); assert.equal(n.photos[1].by, 'Tom', 'Neues steht hinten'); assert.equal(n.photos[0].by, undefined); await admin.ok('POST', '/api/photos/trash', { ids: [n.photos[1].id], on: true }); assert.equal((await info(n.v)).data.photos.length, 1);
+  const qr = await guest.req('GET', `/l/${t}/live/qr.svg?tv=${tv}`); assert.match(qr.data, /<svg/); assert.equal((await guest.req('GET', `/l/${t}/live/qr.svg?tv=x`)).status, 403);
+  await admin.ok('DELETE', `/api/photos/links/${l.id}`); assert.equal((await info()).status, 404);
+});
+test('Fernseher mit Code verbinden', async () => {
+  const l = await make({ ids: mine }), s1 = await guest.ok('POST', '/tv/code', {}), s2 = await guest.ok('POST', '/tv/code', {}); assert.match(s1.code, /^\d{6}$/); assert.notEqual(s1.code, s2.code); assert.equal((await guest.ok('GET', `/tv/code?id=${s1.id}`)).path, undefined);
+  assert.equal((await guest.req('POST', `/api/photos/links/${l.id}/tv`, { code: s1.code })).status, 401); assert.equal((await ben.req('POST', `/api/photos/links/${l.id}/tv`, { code: s1.code })).status, 404); assert.equal((await admin.req('POST', `/api/photos/links/${l.id}/tv`, { code: '12' })).status, 404);
+  await admin.ok('POST', `/api/photos/links/${l.id}/tv`, { code: `${s1.code.slice(0, 3)} ${s1.code.slice(3)}` }); const { path } = await guest.ok('GET', `/tv/code?id=${s1.id}`); assert.match(path, /^\/l\/[\w-]+\/live#[\w-]+$/); assert.equal((await guest.req('GET', path.split('#')[0])).status, 200);
+  assert.equal((await guest.req('GET', `/tv/code?id=${s1.id}`)).status, 404, 'nur einmal'); assert.equal((await guest.ok('GET', `/tv/code?id=${s2.id}`)).path, undefined); assert.equal((await guest.req('GET', `/tv/code?id=${s2.id}`, undefined, { 'X-Forwarded-For': '203.0.113.9' })).status, 403, 'nicht von außen'); assert.equal((await guest.req('GET', '/tv')).status, 200);
+});

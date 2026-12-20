@@ -297,13 +297,14 @@ export function routes(r: Router, s: Services) {
 
   // ---- Links für Leute ohne Konto ----
   /** Adresse, unter der Gäste den Link öffnen. Wer gerade über „localhost“ oder ein VPN arbeitet, braucht trotzdem eine Adresse, die bei anderen geht. */
-  const withUrl = (c: Ctx, l: ReturnType<PhotoLinks['list']>[number]) => {
-    if (funnel.url) { const { token, ...rest } = l; return { ...rest, url: `${funnel.url}/l/${token}`, local: false }; }
-    const { token, ...rest } = l, host = (c.req.headers.host || '').toLowerCase(), name = host.replace(/:\d+$/, ''), open = /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(name) && !/\.(local|localhost|home|lan|fritz\.box|ts\.net)$|^fritz\.box$/.test(name);
-    if (open) return { ...rest, url: `${c.secure || c.req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}/l/${token}`, local: false };
+  const guestAt = (c: Ctx) => {
+    if (funnel.url) return { base: funnel.url, open: true };
+    const host = (c.req.headers.host || '').toLowerCase(), name = host.replace(/:\d+$/, '');
+    if (/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(name) && !/\.(local|localhost|home|lan|fritz\.box|ts\.net)$|^fritz\.box$/.test(name)) return { base: `${c.secure || c.req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}`, open: true };
     const ip = /^\d+(\.\d+){3}$/.test(name) && isLocalIp(name) && !name.startsWith('127.') ? name : lanAddresses()[0] || `${cfg.host}.local`;
-    return { ...rest, url: `http://${ip}:${cfg.port}/l/${token}`, local: true };
+    return { base: `http://${ip}:${cfg.port}`, open: false };
   };
+  const withUrl = (c: Ctx, { token, ...rest }: ReturnType<PhotoLinks['list']>[number]) => { const g = guestAt(c); return { ...rest, url: `${g.base}/l/${token}`, local: !g.open }; };
   r.add('member', 'GET /api/photos/links', (c) => links.list(c.who.user).map((l) => withUrl(c, l)));
   r.add('member', 'POST /api/photos/links', async (c) => {
     const b = await c.json(), ids = b.ids === undefined ? undefined : b.ids;
@@ -313,21 +314,32 @@ export function routes(r: Router, s: Services) {
       look: b.look === undefined ? true : bool(b.look, 'Ansehen'), upload: b.upload === undefined ? false : bool(b.upload, 'Hochladen'), limit: b.limit === undefined ? 5e9 : num(b.limit, 'Platz', 1e6, 1e12) });
     hub.audit(c.who, 'Foto-Link erstellt', l.name); return withUrl(c, l);
   });
+  /** Diashow für den Fernseher: ihre Adresse, der QR-Code für Gäste und wo ein Fernseher seinen Code bekommt */
+  r.add('member', 'POST /api/photos/links/:id/live', async (c) => { const { path, join } = links.livePath(c.who.user, c.params[0]), { base } = guestAt(c); return { url: base + path, join: base + join, qr: await QRCode.toString(base + join, { type: 'svg', margin: 1 }), tv: `${lanAddresses()[0] || `${cfg.host}.local`}:${cfg.port}/tv` }; });
+  r.add('member', 'POST /api/photos/links/:id/tv', async (c) => { links.showOn(c.who.user, c.params[0], str((await c.json()).code, 'Code', 12)); hub.audit(c.who, 'Live-Album', 'auf einem Fernseher gestartet'); });
   r.add('member', 'DELETE /api/photos/links/:id', (c) => links.remove(c.who.user, c.params[0]));
   const page = (c: Ctx, file: string) => {
     c.res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"); c.res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     return sendStatic(c.req, c.res, join(import.meta.dirname, '../guest', file), false);
   };
-  r.add('open', 'GET /l/-/:file', (c) => { if (c.params[0] !== 'guest.js' && c.params[0] !== 'guest.css') throw notFound(); return page(c, c.params[0]); });
+  r.add('open', 'GET /l/-/:file', (c) => { if (!/^((guest|live)\.(js|css)|tv\.js)$/.test(c.params[0])) throw notFound(); return page(c, c.params[0]); });
   r.add('open', 'GET /l/:token', (c) => page(c, 'index.html'));
+  r.add('open', 'GET /l/:token/live', (c) => page(c, 'live.html'));
+  r.add('open', 'GET /l/:token/live/info', (c) => links.live(c.params[0], c.q('tv'), c.q('v'), !guestAt(c).open));
+  r.add('open', 'GET /l/:token/live/qr.svg', async (c) => { const p = links.liveJoin(c.params[0], c.q('tv')); c.res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'" }).end(await QRCode.toString(guestAt(c).base + p, { type: 'svg', margin: 1 })); });
+  // Fernseher verbinden. Nur zu Hause, von außen gibt es diese Seite nicht.
+  const athome = (c: Ctx) => { if (c.who.remote) throw new HttpError(403, 'Das geht nur im WLAN deines Nido Servers'); };
+  r.add('open', 'GET /tv', (c) => page(c, 'tv.html'));
+  r.add('open', 'POST /tv/code', (c) => { athome(c); return links.newScreen(); });
+  r.add('open', 'GET /tv/code', (c) => { athome(c); return links.screenPath(c.q('id')); });
   r.add('open', 'GET /l/:token/info', (c) => links.view(c.params[0], c.q('k')));
   r.add('open', 'POST /l/:token/open', async (c) => links.open(c.params[0], str((await c.json(2000)).password, 'Passwort', 200), c.ip));
   r.add('open', 'PUT /l/:token/upload', (c) => links.receive(c.params[0], c.q('k'), { name: c.q('name'), by: c.q('by'), takenAt: Number(c.q('takenAt')) || undefined }, c.req));
   r.add('open', 'GET /l/:token/p/:id/:size', async (c) => {
     const [token, id, size] = c.params, k = c.q('k');
-    if (size === 'thumb' || size === 'preview') { await sendFile(c.req, c.res, links.image(token, k, id, size === 'preview'), { cache: 'private, max-age=3600' }); return; }
+    if (size === 'thumb' || size === 'preview') { await sendFile(c.req, c.res, links.image(token, k, id, size === 'preview', c.q('tv')), { cache: 'private, max-age=3600' }); return; }
     if (size !== 'file') throw notFound();
-    const f = links.file(token, k, id, c.q('dl') === '1'); await sendFile(c.req, c.res, f.full, { name: f.name, download: c.q('dl') === '1', cache: 'private, no-store' });
+    const f = links.file(token, k, id, c.q('dl') === '1', c.q('tv')); await sendFile(c.req, c.res, f.full, { name: f.name, download: c.q('dl') === '1', cache: 'private, no-store' });
   });
 
   // ---- Nido Photos ----

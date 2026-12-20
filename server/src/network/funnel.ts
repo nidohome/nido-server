@@ -9,7 +9,7 @@ import type { Tailnet } from './tailnet.ts';
 
 type Guest = IncomingMessage & { nidoGuest?: string };
 /** Mehr gibt es hier nicht. Keine Anmeldung, keine Verwaltung, keine Dateien */
-const OPEN = /^\/l\/(-\/guest\.(js|css)|[\w-]{16,64}(\/(info|open|upload|p\/[\w-]{1,64}\/(thumb|preview|file)))?)$/;
+const OPEN = /^\/l\/(-\/(guest|live)\.(js|css)|[\w-]{16,64}(\/(info|open|upload|live(\/(info|qr\.svg))?|p\/[\w-]{1,64}\/(thumb|preview|file)))?)$/;
 /** Andere Ports erlaubt Tailscale für öffentliche Zugänge nicht */
 const PORTS = [443, 8443, 10000];
 /** Adresse, von der ein Gast kommt. Nur am Gäste-Eingang, dort setzt sie das Tailscale auf diesem Gerät. */

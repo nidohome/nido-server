@@ -95,5 +95,7 @@ test('Server ganz neu: Datenbank aus dem Backup, Fotos zurückgeholt', async () 
   // Leerer Ordner auf der neuen Platte: Nido schreibt nichts hinein, bis jemand zurückholt oder den Ordner bestätigt
   assert.equal((await ben.req('PUT', '/api/photos?name=2025-05-05.jpg', await jpg(40))).status, 503); await s.photos.scan(); assert.equal((await admin.ok('GET', '/api/storage'))[0].foreign, true);
   await go('restore'); await ben.ok('PUT', '/api/photos?name=2025-05-05.jpg', await jpg(40)); await s.photos.scan(); assert.equal((await ben.ok('GET', '/api/photos')).length, n + 1); assert.equal((await ben.ok('GET', '/api/albums'))[0].count, 5);
-  assert.equal((await ben.req('GET', `/api/photos/${(await ben.ok('GET', '/api/photos')).pop().id}/original`)).status, 200);
+  // Alle sind wieder da, nur das oben von Hand gelöschte nicht
+  const gone: string[] = []; for (const p of await ben.ok('GET', '/api/photos')) if ((await ben.req('GET', `/api/photos/${p.id}/original`)).status !== 200) gone.push(p.name);
+  assert.deepEqual(gone, ['2025-04-01_00.jpg']);
 });

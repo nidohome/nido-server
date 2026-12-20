@@ -11,7 +11,7 @@ import type { Hub } from '../home/hub.ts';
 import { HttpError, Throttle, bad, errText, forbidden, secret, sha, str } from '../core/util.ts';
 
 /** Was zu Nido Speicher gehört. Läuft der woanders, reicht Nido Home genau diese Adressen weiter. */
-export const STORAGE_PATH = /^\/api\/(photos|albums|files|shares|media|storage)(\/|$)|^\/[sl]\//;
+export const STORAGE_PATH = /^\/api\/(photos|albums|files|shares|media|storage)(\/|$)|^\/([sl]\/|tv(\/|$))/;
 /** Was nur Nido Home kann */
 export const HOME_PATH = /^\/api\/(discover|devices|rooms|scenes|automations|plugins|store|connect|wall)(\/|$)/;
 

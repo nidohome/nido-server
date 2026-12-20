@@ -47,6 +47,7 @@ export class Db {
     this.column('photos', 'caption', 'TEXT');
     this.column('photos', 'duration', 'REAL');
     this.column('photo_links', 'look', 'INTEGER NOT NULL DEFAULT 1'); this.column('photo_links', 'upload', 'INTEGER NOT NULL DEFAULT 0');
+    this.column('photo_links', 'tv', 'TEXT'); this.column('photo_link_uploads', 'by', 'TEXT');
     this.column('photo_links', 'max_bytes', 'INTEGER NOT NULL DEFAULT 0'); this.column('photo_links', 'used', 'INTEGER NOT NULL DEFAULT 0');
     this.column('photos', 'broken', 'INTEGER NOT NULL DEFAULT 0');
     // Seit wann die Datei auf der Platte fehlt, 0 = ist da

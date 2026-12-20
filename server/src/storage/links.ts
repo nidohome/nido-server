@@ -1,3 +1,4 @@
+import { createHash, randomInt } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { extname } from 'node:path';
 import { Readable } from 'node:stream';
@@ -8,7 +9,7 @@ import type { Db } from '../core/db.ts';
 import { HttpError, Throttle, bad, forbidden, notFound, secret, sha, uid } from '../core/util.ts';
 import type { Photos } from './photos.ts';
 
-interface LinkRow { id: string; token: string; user_id: string; album_id: string | null; name: string; pass: string | null; download: number; look: number; upload: number; max_bytes: number; used: number; expires: number; created: number; views: number }
+interface LinkRow { id: string; token: string; user_id: string; album_id: string | null; name: string; pass: string | null; download: number; look: number; upload: number; max_bytes: number; used: number; tv: string | null; expires: number; created: number; views: number }
 /** Was Gäste schicken dürfen, und woran man erkennt, dass die Datei wirklich so etwas ist */
 const starts = (b: Buffer, at: number, t: string) => b.subarray(at, at + t.length).toString('latin1') === t;
 const boxed = (b: Buffer) => ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].some((t) => starts(b, 4, t));
@@ -18,7 +19,7 @@ const KINDS: Array<[RegExp, (b: Buffer) => boolean]> = [
 ];
 /** Höchstens so viele Dateien nimmt ein Link an, damit niemand die Mediathek mit winzigen Dateien flutet */
 const MAX_FILES = 3000;
-interface Shown { id: string; kind: string; width: number; height: number; taken: number; thumb: number }
+interface Shown { n: number; by: string | null; id: string; kind: string; width: number; height: number; taken: number; thumb: number }
 
 /**
  * Links auf Fotos und Alben für Leute ohne Konto.
@@ -61,8 +62,8 @@ export class PhotoLinks {
     if (!r || !u) throw notFound('Diesen Link gibt es nicht mehr');
     return { r, u };
   }
-  /** Beweis, dass jemand das Passwort kannte. Gilt nur für diesen Link und nur, solange er besteht. */
-  private key(r: LinkRow) { return r.pass ? sha(`${r.token}:${r.pass}`) : ''; }
+  /** Beweis, dass jemand das Passwort kannte. Kurz, damit der QR-Code am Fernseher grob bleibt und sich von weitem scannen lässt. Gilt nur für diesen Link und nur, solange er besteht. */
+  private key(r: LinkRow) { return r.pass ? createHash('sha256').update(`${r.token}:${r.pass}`).digest('base64url').slice(0, 22) : ''; }
   private enter(token: string, key: string) {
     const x = this.find(token);
     if (key !== this.key(x.r)) throw new HttpError(403, 'Bitte gib das Passwort ein');
@@ -70,8 +71,9 @@ export class PhotoLinks {
   }
   private shown(r: LinkRow, u: NidoUser, only?: string) {
     const v = this.photos.visible(u);
-    return this.db.all<Shown>(`SELECT p.id, p.kind, p.width, p.height, p.taken, p.thumb FROM photos p JOIN ${r.album_id ? 'album_photos x ON x.photo_id = p.id AND x.album_id = ?' : 'photo_link_items x ON x.photo_id = p.id AND x.link_id = ?'}
-      WHERE p.deleted IS NULL AND ${v.sql}${only ? ' AND p.id = ?' : ''} ORDER BY p.taken, p.id`, r.album_id || r.id, ...v.p, ...(only ? [only] : []));
+    return this.db.all<Shown>(`SELECT x.rowid n, g.by, p.id, p.kind, p.width, p.height, p.taken, p.thumb FROM photos p JOIN ${r.album_id ? 'album_photos x ON x.photo_id = p.id AND x.album_id = ?' : 'photo_link_items x ON x.photo_id = p.id AND x.link_id = ?'}
+      LEFT JOIN photo_link_uploads g ON g.photo_id = p.id AND g.link_id = ?
+      WHERE p.deleted IS NULL AND ${v.sql}${only ? ' AND p.id = ?' : ''} ORDER BY p.taken, p.id`, r.album_id || r.id, r.id, ...v.p, ...(only ? [only] : []));
   }
   async open(token: string, password: string, ip: string) {
     // Ein Anschluss hat bei IPv6 sehr viele Adressen, sie zählen zusammen
@@ -90,10 +92,10 @@ export class PhotoLinks {
     this.db.run('UPDATE photo_links SET views = views + 1 WHERE id = ?', r.id);
     return { locked: false, name: r.name, from: u.name, download: Boolean(r.download), look: Boolean(r.look), upload: Boolean(r.upload), expires: r.expires, photos: (r.look ? this.shown(r, u) : []).map((p) => ({ id: p.id, video: p.kind === 'video', w: p.width, h: p.height, at: p.taken, thumb: Boolean(p.thumb) })) };
   }
-  image(token: string, key: string, id: string, big: boolean) { const u = this.photo(token, key, id).u; return this.photos.thumb(u, id, big); }
+  image(token: string, key: string, id: string, big: boolean, tv = '') { const u = this.photo(token, key, id, tv).u; return this.photos.thumb(u, id, big); }
   /** Das Original, oder die bearbeitete Fassung, wenn es eine gibt. Ohne Download nur Videos, weil sie sich sonst nicht abspielen ließen. */
-  file(token: string, key: string, id: string, download: boolean) {
-    const { r, u, p } = this.photo(token, key, id);
+  file(token: string, key: string, id: string, download: boolean, tv = '') {
+    const { r, u, p } = this.photo(token, key, id, tv);
     if (!r.download && (download || p.kind !== 'video')) throw forbidden('Herunterladen ist bei diesem Link ausgeschaltet');
     const f = this.photos.file(u, id);
     if (!f.row.hash || !this.db.one("SELECT 1 FROM photo_parts WHERE photo_id = ? AND kind = 'edited'", id)) return f;
@@ -118,13 +120,43 @@ export class PhotoLinks {
       if (!this.db.one('SELECT 1 FROM photo_links WHERE id = ?', r.id)) return { ok: true };
       const by = m.by.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 40);
       if (kept && by) this.db.run('UPDATE photos SET caption = ? WHERE id = ? AND caption IS NULL', `Von ${by}`, x.id);
-      this.db.run('INSERT OR IGNORE INTO photo_link_uploads VALUES (?,?)', r.id, x.id);
+      this.db.run('INSERT OR IGNORE INTO photo_link_uploads (link_id, photo_id, by) VALUES (?,?,?)', r.id, x.id, by || null);
       this.photos.updateAlbum(u, r.album_id, { add: [x.id] });
       return { ok: true };
     } finally { if (!kept) this.db.run('UPDATE photo_links SET used = max(0, used - ?) WHERE id = ?', size, r.id); }
   }
-  private photo(token: string, key: string, id: string) {
-    const x = this.enter(token, key), p = x.r.look ? this.shown(x.r, x.u, id)[0] : undefined;
+  // ---- Live auf dem Fernseher ----
+  /** Adresse der Diashow. Ihr Schlüssel steht hinter dem #, so landet er in keinem Protokoll. Sie braucht kein Passwort und zeigt Fotos auch bei „Nur hochladen“. */
+  livePath(u: NidoUser, id: string) {
+    const r = this.db.one<LinkRow>('SELECT * FROM photo_links WHERE id = ? AND user_id = ? AND (expires = 0 OR expires > ?)', id, u.id, Date.now()); if (!r) throw notFound('Den Link gibt es nicht mehr');
+    const tv = r.tv || secret(18); if (!r.tv) this.db.run('UPDATE photo_links SET tv = ? WHERE id = ?', tv, id);
+    return { path: `/l/${r.token}/live#${tv}`, join: this.join(r) };
+  }
+  /** Was im QR-Code steht. Wer ihn am Fernseher scannt, ist dabei und muss kein Passwort abtippen. */
+  private join(r: LinkRow) { const k = this.key(r); return `/l/${r.token}${k ? `#k=${k}` : ''}`; }
+  private screen(token: string, tv: string) { const x = this.find(token); if (!x.r.tv || sha(tv) !== sha(x.r.tv)) throw new HttpError(403, 'Diese Diashow gibt es nicht'); return x; }
+  live(token: string, tv: string, version: string, local: boolean) {
+    const { r, u } = this.screen(token, tv), l = this.shown(r, u), v = sha(JSON.stringify([l.map((p) => [p.id, p.thumb]), r.name, r.upload, local])).slice(0, 16);
+    if (v === version) return { same: true };
+    return { v, name: r.name, upload: Boolean(r.upload), local, photos: l.sort((a, b) => a.n - b.n).map((p) => ({ id: p.id, video: p.kind === 'video', thumb: Boolean(p.thumb), by: p.by || undefined })) };
+  }
+  liveJoin(token: string, tv: string) { return this.join(this.screen(token, tv).r); }
+  /** Fernseher, die gerade auf ihren Code warten. Nur im Arbeitsspeicher, nach einer Viertelstunde vergessen. */
+  private screens = new Map<string, { code: string; until: number; path?: string }>();
+  newScreen() {
+    for (const [k, x] of this.screens) if (x.until < Date.now()) this.screens.delete(k);
+    if (this.screens.size >= 200) throw new HttpError(429, 'Gerade warten zu viele Geräte auf einen Code');
+    const used = new Set([...this.screens.values()].map((x) => x.code)); let code = ''; do code = String(randomInt(0, 1000000)).padStart(6, '0'); while (used.has(code));
+    const id = secret(18); this.screens.set(id, { code, until: Date.now() + 15 * 60000 }); return { id, code };
+  }
+  screenPath(id: string) { const x = this.screens.get(id); if (!x || x.until < Date.now()) throw notFound('Der Code ist abgelaufen'); if (x.path) this.screens.delete(id); return { path: x.path }; }
+  showOn(u: NidoUser, id: string, code: string) {
+    const c = code.replace(/\D/g, ''), x = [...this.screens.values()].find((s) => s.code === c && s.until > Date.now() && !s.path);
+    if (!x) throw notFound('Diesen Code gibt es nicht. Er gilt 15 Minuten, der Fernseher zeigt danach einen neuen.');
+    x.path = this.livePath(u, id).path;
+  }
+  private photo(token: string, key: string, id: string, tv = '') {
+    const x = tv ? this.screen(token, tv) : this.enter(token, key), p = x.r.look || tv ? this.shown(x.r, x.u, id)[0] : undefined;
     if (!p) throw notFound('Dieses Foto gehört nicht mehr zum Link');
     return { ...x, p };
   }
