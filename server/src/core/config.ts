@@ -2,6 +2,8 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const env = process.env;
+/** Relative Pfade gelten ab dem Ordner, in dem jemand „npm start“ tippt. npm selbst wechselt vorher nach server/. */
+const from = (p: string) => resolve(env.INIT_CWD || '.', p);
 export interface Config {
   dataDir: string; port: number; httpsPort: number; root: string; wgPort: number; mdns: boolean; demo: boolean;
   /** Mitgelieferte Plugins (Repo nido-plugins). Im Docker-Image liegen sie unter plugins/. */
@@ -24,9 +26,9 @@ export function loadConfig(over: Partial<Config> = {}): Config {
   const c: Config = {
     root,
     // Beim Entwickeln liegt nido-plugins neben nido-server
-    pluginsDir: resolve(env.NIDO_PLUGINS || (existsSync(plugins) ? plugins : join(root, '../nido-plugins'))),
-    webDir: env.NIDO_WEB ? resolve(env.NIDO_WEB) : '',
-    dataDir: resolve(env.NIDO_DATA || join(root, 'data')),
+    pluginsDir: from(env.NIDO_PLUGINS || (existsSync(plugins) ? plugins : join(root, '../nido-plugins'))),
+    webDir: env.NIDO_WEB ? from(env.NIDO_WEB) : '',
+    dataDir: from(env.NIDO_DATA || join(root, 'data')),
     port: Number(env.NIDO_PORT || 8080),
     httpsPort: Number(env.NIDO_HTTPS_PORT ?? 8443),
     wgPort: Number(env.NIDO_WG_PORT || 51820),

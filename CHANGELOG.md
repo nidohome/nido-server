@@ -4,6 +4,10 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-20 · Pfade beim Start
+
+- **Fehler behoben:** `NIDO_WEB=../nido-app-desktop/web npm start` fand die Web-Apps nicht. Relative Pfade gelten jetzt ab dem Ordner, in dem der Befehl getippt wird (`server/src/core/config.ts`).
+
 ## 2026-12-20 · Von unterwegs ohne Portfreigabe
 
 - **Tailscale, freiwillig:** In der Verwaltung unter *Von unterwegs* einschalten und per Link oder QR-Code anmelden. Läuft Tailscale auf dem Gerät schon, erkennt Nido es von allein (`server/src/network/tailnet.ts`, `admin/src/tailnet.tsx`).
