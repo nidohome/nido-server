@@ -103,6 +103,16 @@ Geschrieben wird überall auf Deutsch, der deutsche Text ist zugleich der Schlü
 
 Fehlende Übersetzungen findet `node scripts/i18n.mjs lang/en.json admin/src`. Eine weitere Sprache braucht einen Eintrag in `packages/shared/src/i18n.ts` und je eine Datei `xx.json` neben den `en.json`.
 
+## VPN von unterwegs
+
+In der Verwaltung unter *Von unterwegs*, Abschnitt WireGuard. Der Server ist selbst der VPN-Server, kein fremder Dienst ist beteiligt. Pro Handy wählt man, was durch den Tunnel geht:
+
+- **Alles über Zuhause**: Das ganze Handy surft über den eigenen Anschluss, auch IPv6. Namen fragt es beim eigenen Router. Im fremden WLAN sieht niemand, was aufgerufen wird.
+- **Ganzes Heimnetz**: Nido, Router, Drucker und NAS sind erreichbar, das übrige Internet geht direkt.
+- **Nur Nido**: nur der Nido Server.
+
+Für die ersten beiden leitet der Server weiter (Linux, `iptables`, `ip_forward` muss an sein, Docker macht das meist schon). Jedes Handy darf nur so weit, wie es eingerichtet ist, auch wenn jemand am Handy seinen Tunnel ändert. Dazu braucht es eine Portfreigabe für UDP im Router und eine DynDNS-Adresse. Am iPhone schaltet „Bei Bedarf aktivieren“ in der WireGuard-App den Tunnel überall ein außer im eigenen WLAN, unter Android „Durchgehend aktives VPN“. Die Verwaltung zeigt das nach dem QR-Code Schritt für Schritt.
+
 ## Updates und Mitteilungen
 
 In der Verwaltung unter *Einstellungen*. Nido fragt zweimal am Tag bei GitHub nach einer neuen Version (abschaltbar) und installiert sie per Knopf oder nachts. Im Docker-Container übernimmt das der Update-Helfer aus `deploy/docker-compose.yml`, aus dem Quellcode `git` und `npm`. Vor jedem Update legt Nido eine Sicherung an.

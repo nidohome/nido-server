@@ -4,6 +4,13 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-21 · VPN von unterwegs: alles, Heimnetz oder nur Nido
+
+- Beim Koppeln eines Handys über WireGuard wählt man jetzt, was durch den Tunnel geht: „Alles über Zuhause“ (das ganze Handy surft verschlüsselt über den eigenen Anschluss, auch IPv6, Namen fragt es beim eigenen Router), „Ganzes Heimnetz“ oder wie bisher „Nur Nido“. Vorher lief immer nur Nido selbst durch den Tunnel, im Café-WLAN war der Rest ungeschützt (`server/src/network/connect.ts`, `admin/src/main.tsx`).
+- Nido erkennt Heimnetz, Router und die Leitung nach draußen aus der Routing-Tabelle und richtet Weiterleitung und NAT selbst ein. Jedes Handy bekommt eigene Regeln: Ein „Nur Nido“-Handy kommt nicht weiter, auch wenn jemand seinen Tunnel am Handy ändert.
+- Nach dem QR-Code steht, wie der Tunnel am iPhone von selbst überall angeht außer im eigenen WLAN, und wie Android nichts mehr am Tunnel vorbeilässt.
+- Das Docker-Image bringt `iptables` mit (`Dockerfile`). Neuer Test `server/test/vpn.test.ts`.
+
 ## 2026-12-21 · Deutsch und Englisch
 
 - Nido gibt es jetzt auf Englisch. In den Einstellungen der Verwaltung wählt man die Sprache für das ganze Zuhause und für dieses Gerät (`packages/ui/src/language.tsx`).

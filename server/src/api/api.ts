@@ -528,7 +528,7 @@ export function routes(r: Router, s: Services) {
   r.add('admin', 'POST /api/connect/peers', async (c) => {
     const b = await c.json(), name = str(b.name, 'Gerätename', 60), userId = optStr(b.userId, 'Benutzer') || c.who.user.id;
     if (!auth.user(userId)) throw notFound('Benutzer nicht gefunden');
-    const x = await connect.addPeer(name, userId);
+    const x = await connect.addPeer(name, userId, oneOf(b.mode ?? 'nido', ['nido', 'lan', 'all'] as const, 'Tunnel'));
     hub.audit(c.who, 'Nido Connect', `„${name}“ gekoppelt`);
     return x;
   });
