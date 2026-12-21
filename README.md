@@ -89,6 +89,15 @@ Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fot
 - Ist die Platte nicht da, schreibt Nido nichts und versucht es jede Stunde wieder.
 - Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts, bis jemand entscheidet.
 
+## Nido AI
+
+In der Verwaltung unter *Nido AI*. Ein Sprachmodell, das komplett zu Hause rechnet: Es schaltet Geräte und schlägt Abläufe vor, wenn man es in eigenen Worten sagt („Mach es im Wohnzimmer gemütlich“). Im Dashboard gibt es dafür „Frag Nido“ unter der Begrüßung.
+
+- Rechenprogramm ist llama.cpp, die Modelle sind Qwen3 in drei Größen (1,8 GB, 2,5 GB und 5 GB). Beides lädt Nido erst, wenn ein Admin es ausdrücklich möchte, prüft die Prüfsummen und legt es im Datenordner unter `ai/` ab. Danach braucht die KI kein Internet.
+- Rechnen kann jedes Nido-Gerät im Zuhause. Nido zeigt alle gekoppelten Geräte mit Arbeitsspeicher und schlägt das stärkste vor, ein Mac mini mit Apple-Chip rechnet am schnellsten. Das Gerät mit den Räumen und Geräten fragt dann dort an. Gekoppelt wird wie beim Speicher, mit einem Code.
+- Es gelten die Rechte der Person, die fragt. Türen öffnet Nido AI nie, abschließen schon. Abläufe sind nur ein Vorschlag, bis man sie speichert.
+- Mit `NIDO_AI_URL` lässt sich statt des eigenen Rechenprogramms ein schon laufender llama.cpp-Server nutzen.
+
 ## Sprachen
 
 Nido gibt es auf Deutsch und Englisch. Die Sprache stellt man in den Einstellungen ein: für das ganze Zuhause in der Verwaltung, für ein einzelnes Gerät in der Verwaltung oder im Dashboard. Ohne Wahl nimmt jedes Gerät die Sprache seines Browsers oder Systems. Fehlermeldungen kommen in der Sprache des Geräts zurück, Push-Mitteilungen in der Sprache, die das Handy beim Einschalten hatte.

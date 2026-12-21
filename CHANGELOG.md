@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-21 · Nido AI: lokale KI fürs Zuhause
+
+- Neue Seite „Nido AI“ in der Verwaltung. Ein Sprachmodell rechnet komplett zu Hause, ohne Konto und ohne Abo. Es schaltet Geräte, startet Szenen und schlägt Abläufe vor, wenn man es in eigenen Worten sagt (`server/src/ai/assistant.ts`, `admin/src/ai.tsx`).
+- Rechenprogramm ist llama.cpp, die Modelle Qwen3 1.7B, 4B und 8B. Nido lädt beides erst nach ausdrücklicher Zustimmung, mit Größe und Herkunft im Dialog, und prüft die Prüfsummen. Nido schlägt das Modell vor, das zum Arbeitsspeicher passt (`server/src/ai/engine.ts`).
+- Rechnen kann jedes gekoppelte Nido-Gerät, etwa ein Mac mini oder Mini-PC neben dem NAS. Nido zeigt alle mit Arbeitsspeicher und schlägt das stärkste vor. Das Modell ist nur für gekoppelte Geräte erreichbar, Befehle fürs Zuhause laufen immer auf dem Gerät mit den Räumen (`server/src/storage/fleet.ts`, `server/src/api/api.ts`).
+- Es gelten die Rechte der fragenden Person. Türen öffnen geht nie, Abläufe werden erst gespeichert, wenn man den Vorschlag bestätigt (`server/src/home/automations.ts` kann jetzt nur prüfen, ohne zu speichern).
+- Das Docker-Image bringt die Bibliotheken für llama.cpp mit (`Dockerfile`). Neuer Test `server/test/ai.test.ts` mit nachgebautem Modell.
+
 ## 2026-12-21 · VPN von unterwegs: alles, Heimnetz oder nur Nido
 
 - Beim Koppeln eines Handys über WireGuard wählt man jetzt, was durch den Tunnel geht: „Alles über Zuhause“ (das ganze Handy surft verschlüsselt über den eigenen Anschluss, auch IPv6, Namen fragt es beim eigenen Router), „Ganzes Heimnetz“ oder wie bisher „Nur Nido“. Vorher lief immer nur Nido selbst durch den Tunnel, im Café-WLAN war der Rest ungeschützt (`server/src/network/connect.ts`, `admin/src/main.tsx`).

@@ -9,7 +9,7 @@ import type { Db } from '../core/db.ts';
 import type { Hub } from '../home/hub.ts';
 import { type Link, certOf } from '../network/link.ts';
 import { type Found, browse, lanAddresses } from '../network/mdns.ts';
-import { HttpError, Throttle, bad, errText, forbidden, secret, sha, uid } from '../core/util.ts';
+import { HttpError, Throttle, bad, errText, forbidden, notFound, secret, sha, uid } from '../core/util.ts';
 import { demoFleet } from './hardware-demo.ts';
 import { type Sys, readHardware, realSys } from './hardware.ts';
 import type { Storage } from './storage.ts';
@@ -145,16 +145,24 @@ export class Fleet {
     this.found.delete(r.id); this.hub.emit({ type: 'changed', what: 'hardware' });
     return { id: r.id, name: r.name };
   }
+  /** Gekoppelte Geräte, in die dieses Nido schauen darf */
+  paired() { return this.peers.map(({ id, name, url }) => ({ id, name, url })); }
+  /** Anfrage an ein gekoppeltes Gerät, etwa an Nido AI auf dem Mac mini. Lange Wartezeit, weil ein Modell rechnet. */
+  ask(id: string, method: string, path: string, body?: unknown, timeout = 6000) {
+    const p = this.peers.find((x) => x.id === id);
+    if (!p) throw notFound('Dieses Gerät ist nicht gekoppelt');
+    return call(p, method, path, body, timeout);
+  }
   unpair(id: string) { this.db.set('fleet.peers', this.peers.filter((p) => p.id !== id)); this.hub.emit({ type: 'changed', what: 'hardware' }); }
 }
 
 /** Eine Anfrage an ein anderes Nido, mit festgenageltem Zertifikat */
-function call(t: { url: string; cert: string; key: string }, method: string, path: string, body?: unknown) {
+function call(t: { url: string; cert: string; key: string }, method: string, path: string, body?: unknown, timeout = 6000) {
   return new Promise<unknown>((ok, fail) => {
     const u = new URL(t.url), data = body === undefined ? '' : JSON.stringify(body);
     const o = { host: u.hostname.replace(/^\[|\]$/g, ''), port: u.port, method, path, headers: { 'X-Nido': '1', ...(t.key ? { Authorization: `Peer ${t.key}` } : {}), ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}) } };
     const q = u.protocol === 'https:' ? httpsRequest({ ...o, ...(t.cert ? { ca: t.cert, checkServerIdentity: () => undefined } : {}) }) : httpRequest(o);
-    q.setTimeout(6000, () => q.destroy(new Error('Keine Antwort')));
+    q.setTimeout(timeout, () => q.destroy(new Error('Keine Antwort')));
     q.on('error', (e) => fail(new HttpError(502, /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|Keine Antwort|ETIMEDOUT/.test(errText(e)) ? 'Nicht erreichbar' : errText(e))));
     q.on('response', async (r) => {
       try {

@@ -419,7 +419,12 @@ export interface HomeInfo {
   theme?: { id: string; version: string; css: string; appearance: 'dark' | 'light' } | null;
   /** Sprache des Zuhauses, '' = jedes Gerät nimmt seine eigene */
   lang?: string;
+  /** Nido AI ist eingerichtet und nimmt Fragen an */
+  ai?: boolean;
 }
+
+/** Antwort von Nido AI: Text, was erledigt ist, und auf Wunsch ein Ablauf zum Bestätigen */
+export interface AiAnswer { text: string; done: string[]; draft?: Automation }
 
 /** Ein Theme: CSS, Bilder und Schriften. JavaScript und Verweise ins Internet sind nicht erlaubt. */
 export interface ThemeManifest {
@@ -476,7 +481,7 @@ export type ServerEvent =
   | { type: 'snapshot'; data: Snapshot }
   | { type: 'device'; data: NidoDevice }
   | { type: 'device-removed'; id: string }
-  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' | 'backup' | 'hardware' | 'update' }
+  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' | 'backup' | 'hardware' | 'update' | 'ai' }
   | { type: 'notification'; data: Notification }
   | { type: 'result'; id: string; ok: boolean; error?: string; needsPin?: boolean }
   | { type: 'photo-progress'; done: number; total: number }

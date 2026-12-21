@@ -29,6 +29,8 @@ import { Themes } from './core/themes.ts';
 import { Updates } from './core/updates.ts';
 import { Push } from './core/push.ts';
 import { Texts, langOf } from './core/i18n.ts';
+import { Engine, type Completion } from './ai/engine.ts';
+import { Assistant, type Brain } from './ai/assistant.ts';
 import { type Lang, isLang, pickLang } from '@nido/shared/i18n';
 import { Tailnet } from './network/tailnet.ts';
 import { Takeout } from './storage/takeout.ts';
@@ -68,7 +70,7 @@ export async function startNido(over: Partial<Config> = {}) {
 
   let closing: Promise<void> | null = null;
   const stop = () => (closing ??= (async () => {
-    clearInterval(hourly); clearInterval(nasTimer); quiet?.(); machine.stop(); fleet.stop(); updates.stop(); auto.stop(); link.close(); live.close();
+    clearInterval(hourly); clearInterval(nasTimer); engine.close(); quiet?.(); machine.stop(); fleet.stop(); updates.stop(); auto.stop(); link.close(); live.close();
     for (const s of servers) { s.close(); s.closeAllConnections(); }
     await takeout.close(); await mirror?.close(); await hub.plugins.stopAll(); await connect.stop(); await funnel.close(); await tailnet.close(); await direct.close(); hub.close(); db.close();
   })());
@@ -77,13 +79,23 @@ export async function startNido(over: Partial<Config> = {}) {
   // Nach einem Update aus dem Quellcode startet der Starter (deploy/*.cmd) Nido mit Code 75 neu
   const updates = new Updates(cfg, db, hub, () => { hub.flush(); backups.create(true, hub.settings().backupPath); }, () => { void stop().then(() => process.exit(75)); });
   const push = new Push(db, cfg.dataDir);
+  // Nido AI: rechnet hier oder auf einem gekoppelten Gerät, das mehr kann. Die Befehle fürs Zuhause bleiben immer hier.
+  const engine = new Engine(db, cfg.dataDir);
+  engine.onChange = () => hub.emit({ type: 'changed', what: 'ai' });
+  const brain = (): Brain | null => {
+    const target = db.get<string>('ai.target', '');
+    if (target === 'off') return null;
+    if (!target) return engine.ready() ? (m, t) => engine.complete(m as never, t) : null;
+    return async (m, t) => (await fleet.ask(target, 'POST', '/api/ai/complete', { messages: m, tools: t }, 200000)) as Completion;
+  };
+  const assistant = new Assistant(hub, auto, brain);
   // Sprachen: Server und Erweiterungen. Fehler gehen in der Sprache der Anfrage zurück, Mitteilungen in der des Handys.
   const texts = new Texts(cfg.root, () => hub.plugins.dirs()), homeLang = (): Lang => pickLang(hub.settings().language);
   push.tr = (l, text) => texts.tr(isLang(l) ? l : homeLang(), text);
   // Jede Meldung auch aufs Handy, an Mitglieder und Admins, die sie auf diesem Gerät haben wollen
   hub.subscribe((ev) => { if (ev.type === 'notification') void push.notify(ev.data, (id) => ['admin', 'member'].includes(auth.user(id)?.role || '')).catch(() => {}); });
   const links = new PhotoLinks(db, auth, photos), funnel = new Funnel(db, tailnet);
-  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push, texts, restart });
+  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push, texts, engine, assistant, brain, restart });
 
   const http = createServer((q, s) => void router.handle(q, s));
   // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten
@@ -99,7 +111,7 @@ export async function startNido(over: Partial<Config> = {}) {
   } catch (e) { console.warn('HTTPS nicht verfügbar:', errText(e)); }
 
   const quiet = cfg.mdns ? announce(cfg.port, cfg.host, () => hub.settings().homeName, machine.id) : null;
-  machine.start(); fleet.start();
+  machine.start(); fleet.start(); void engine.start();
   if (cfg.home) { hub.plugins.startAll(); void connect.start(); link.start(); } else auto.stop();
   tailnet.start(); if (cfg.storage) funnel.init((q, s) => void router.handle(q, s));
   const chores = async () => {

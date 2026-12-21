@@ -20,7 +20,7 @@ FROM tailscale/tailscale:stable AS tailscale
 
 FROM node:24-trixie-slim
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends wireguard-tools iproute2 iptables tini \
+  && apt-get install -y --no-install-recommends wireguard-tools iproute2 iptables tini libgomp1 libcurl4t64 \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /nido
 ENV NODE_ENV=production NIDO_DATA=/data

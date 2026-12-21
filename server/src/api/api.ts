@@ -1,5 +1,7 @@
 import { promises as fs } from 'node:fs';
 import type { Texts } from '../core/i18n.ts';
+import { MODELS, machine as aiMachine, type Engine } from '../ai/engine.ts';
+import type { Assistant, Brain } from '../ai/assistant.ts';
 import { langOf } from '../core/i18n.ts';
 import { isLang, pickLang } from '@nido/shared/i18n';
 import { dirname, join, resolve } from 'node:path';
@@ -28,9 +30,9 @@ import type { Themes } from '../core/themes.ts';
 import type { Updates } from '../core/updates.ts';
 import { ICON, type Push, SERVICE_WORKER } from '../core/push.ts';
 import { readFile } from 'node:fs/promises';
-import { HttpError, bad, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
+import { HttpError, bad, errText, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; updates: Updates; push: Push; texts: Texts; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; updates: Updates; push: Push; texts: Texts; engine: Engine; assistant: Assistant; brain: () => Brain | null; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
@@ -50,7 +52,7 @@ export function routes(r: Router, s: Services) {
   const activeTheme = () => { const id = hub.settings().theme; if (!id || !themes.has(id)) return null; const m = themes.get(id).manifest; return { id, version: m.version, css: m.css, appearance: m.appearance }; };
   // Texte des Servers und aller Erweiterungen in einer Sprache, für Meldungen, Fehler und Erweiterungen in den Apps
   r.add('open', 'GET /api/i18n/:lang', (c) => { const l = c.params[0]; if (!isLang(l)) throw notFound('Diese Sprache gibt es nicht'); return s.texts.dict(l); });
-  r.add('open', 'GET /api/info', (): HomeInfo => ({ theme: activeTheme(), lang: hub.settings().language, homeName: auth.setupDone ? hub.settings().homeName : 'Nido', version: VERSION, protocol: PROTOCOL_VERSION, setupDone: auth.setupDone, httpsPort: cfg.httpsPort, modules: hub.reach().modules, services: hub.reach().services, demo: cfg.demo }));
+  r.add('open', 'GET /api/info', (): HomeInfo => ({ theme: activeTheme(), lang: hub.settings().language, ai: Boolean(cfg.home && s.brain()), homeName: auth.setupDone ? hub.settings().homeName : 'Nido', version: VERSION, protocol: PROTOCOL_VERSION, setupDone: auth.setupDone, httpsPort: cfg.httpsPort, modules: hub.reach().modules, services: hub.reach().services, demo: cfg.demo }));
   let settingUp = false;
   r.add('open', 'POST /api/setup', async (c) => {
     if (auth.setupDone || settingUp) throw forbidden('Nido ist schon eingerichtet');
@@ -240,6 +242,37 @@ export function routes(r: Router, s: Services) {
   r.add('admin', 'GET /api/store', () => plugins.store(storeUrl()));
   r.add('admin', 'POST /api/store/:id/install', async (c) => { s.texts.reset(); const m = await plugins.installFromStore(storeUrl(), c.params[0]); hub.audit(c.who, 'Plugin', `${m.name} ${m.version} aus dem Store installiert`); return m; });
 
+
+  // ---- Nido AI ----
+  const aiInfo = () => ({ machine: aiMachine(), engine: s.engine.status() });
+  r.add('admin', 'GET /api/ai', async () => {
+    const devices = await Promise.all(fleet.paired().map(async (p) => {
+      try { return { id: p.id, name: p.name, online: true, ...(await fleet.ask(p.id, 'GET', '/api/ai/info', undefined, 4000) as ReturnType<typeof aiInfo>) }; }
+      catch (e) { return { id: p.id, name: p.name, online: false, error: errText(e) }; }
+    }));
+    return { ...aiInfo(), models: MODELS, target: hub.db.get<string>('ai.target', ''), devices };
+  });
+  r.add('admin', 'PATCH /api/ai', async (c) => {
+    const b = obj(await c.json()), target = optStr(b.target, 'Gerät', 80) || '';
+    if (target && target !== 'off' && !fleet.paired().some((p) => p.id === target)) throw notFound('Dieses Gerät ist nicht gekoppelt');
+    hub.db.set('ai.target', target); hub.emit({ type: 'changed', what: 'ai' }); hub.audit(c.who, 'Nido AI', target ? (target === 'off' ? 'ausgeschaltet' : 'rechnet auf einem anderen Gerät') : 'rechnet auf diesem Gerät');
+  });
+  r.add('admin', 'POST /api/ai/engine', async (c) => { const m = str(obj(await c.json()).model, 'Modell', 40); s.engine.enable(m); hub.audit(c.who, 'Nido AI', `Modell ${m} eingerichtet`); });
+  r.add('admin', 'DELETE /api/ai/engine', async (c) => { await s.engine.disable(); hub.audit(c.who, 'Nido AI', 'Modell angehalten'); });
+  r.add('admin', 'DELETE /api/ai/models/:id', (c) => { s.engine.remove(c.params[0]); hub.audit(c.who, 'Nido AI', `Modell ${c.params[0]} gelöscht`); });
+  // Gekoppelte Geräte fragen, was dieses Gerät kann, und lassen hier rechnen. Sie sehen dabei nichts vom Zuhause hier.
+  r.add('open', 'GET /api/ai/info', (c) => { if (c.who.user?.role !== 'admin' && !fleet.trusted(c.req)) throw new HttpError(401, 'Bitte anmelden'); return aiInfo(); });
+  r.add('open', 'POST /api/ai/complete', async (c) => {
+    if (!fleet.trusted(c.req)) throw new HttpError(401, 'Bitte anmelden');
+    const b = obj(await c.json(2e6));
+    if (!Array.isArray(b.messages) || b.messages.length > 40) throw bad('Ungültige Anfrage');
+    return s.engine.complete(b.messages as never, Array.isArray(b.tools) ? b.tools as object[] : []);
+  });
+  r.add('member', 'POST /api/ai/ask', async (c) => {
+    if (!cfg.home) throw notFound('Nido AI fürs Zuhause gibt es nur in Nido Home');
+    const b = obj(await c.json());
+    return s.assistant.ask(c.who, str(b.text, 'Frage', 500), langOf(c.req.headers, pickLang(hub.settings().language)));
+  });
   // ---- Einstellungen, Protokoll, Sicherungen ----
   r.add('admin', 'PATCH /api/settings', async (c) => {
     const b = await c.json(), p: Partial<HomeSettings> = {};

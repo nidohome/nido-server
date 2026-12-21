@@ -81,7 +81,8 @@ export class Automations {
     this.hub.emit({ type: 'changed', what: 'automations' });
   }
 
-  save(raw: unknown, id?: string): Automation {
+  /** check = nur prüfen, nicht speichern. So kann Nido AI einen Vorschlag zeigen, der sich sicher speichern lässt. */
+  save(raw: unknown, id?: string, check = false): Automation {
     const b = obj(raw), old = id ? this.hub.automations().find((a) => a.id === id) : undefined;
     if (id && !old) throw notFound('Automation nicht gefunden');
     const list = (v: unknown, name: string, min: number) => {
@@ -130,6 +131,7 @@ export class Automations {
       }),
       lastRun: old?.lastRun, lastResult: old?.lastResult
     };
+    if (check) return a;
     this.hub.db.put('automation', a);
     this.hub.emit({ type: 'changed', what: 'automations' });
     return a;

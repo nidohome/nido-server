@@ -1,7 +1,7 @@
 import './i18n';
 import { t, tr, locale } from '@nido/ui';
 import { useEffect, useState } from 'react';
-import { Archive, Boxes, Check, ChevronLeft, ChevronRight, CircleDashed, Download, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Palette, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
+import { Archive, Boxes, BrainCircuit, Check, ChevronLeft, ChevronRight, CircleDashed, Download, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Palette, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
 import type { PhotoBackup, DirectState, TailnetState, AuditEntry, NidoDevice, Room, StorageSource } from '@nido/shared';
 import { Button, Confirm, Empty, Field, FolderPick, Gate, LanguageCard, Logo, PushCard, Sheet, Toggle, TopBar, attempt, mount, nido, size, toast, useFetch, useNido, when } from '@nido/ui';
 import { Automations } from './automations';
@@ -15,11 +15,12 @@ import { Plugins } from './plugins';
 import { Discover, PlacePicker, Setup, typeName } from './setup';
 import { Fleet } from './hardware';
 import { ThemesPage } from './themes';
+import { AiPage } from './ai';
 import { UpdateCard } from './updates';
 import './admin.css';
 
-type Page = 'start' | 'devices' | 'people' | 'automations' | 'plugins' | 'storage' | 'connect' | 'backups' | 'log' | 'settings' | 'link' | 'themes';
-const ALL: Array<[Page, string, LucideIcon]> = [['start', t('Übersicht'), Gauge], ['devices', t('Geräte & Räume'), Lightbulb], ['automations', t('Abläufe'), Workflow], ['people', t('Personen'), Users], ['storage', t('Speicher'), HardDrive], ['link', t('Verknüpfen'), Link2], ['plugins', t('Erweiterungen'), Puzzle], ['themes', t('Aussehen'), Palette], ['connect', t('Von unterwegs'), Globe], ['backups', t('Sicherungen'), Archive], ['log', t('Protokoll'), ScrollText], ['settings', t('Einstellungen'), Settings2]];
+type Page = 'start' | 'devices' | 'people' | 'automations' | 'plugins' | 'storage' | 'connect' | 'backups' | 'log' | 'settings' | 'link' | 'themes' | 'ai';
+const ALL: Array<[Page, string, LucideIcon]> = [['start', t('Übersicht'), Gauge], ['devices', t('Geräte & Räume'), Lightbulb], ['automations', t('Abläufe'), Workflow], ['ai', t('Nido AI'), BrainCircuit], ['people', t('Personen'), Users], ['storage', t('Speicher'), HardDrive], ['link', t('Verknüpfen'), Link2], ['plugins', t('Erweiterungen'), Puzzle], ['themes', t('Aussehen'), Palette], ['connect', t('Von unterwegs'), Globe], ['backups', t('Sicherungen'), Archive], ['log', t('Protokoll'), ScrollText], ['settings', t('Einstellungen'), Settings2]];
 /** Seiten, die es auf diesem Server gibt. Geräte gehören zu Nido Home, Ordner zu Nido Speicher. */
 const useNav = () => { const s = useNido().snap!, home = s.modules.includes('home'), disk = s.services.includes('photos'); return ALL.filter(([p]) => (['devices', 'automations', 'plugins'].includes(p) ? home : p === 'storage' ? disk : true)); };
 type Tunnel = 'nido' | 'lan' | 'all';
@@ -147,6 +148,6 @@ function App() {
   const go = (p: Page) => { location.hash = p; window.scrollTo(0, 0); };
   return <div className="shell"><nav className="side" aria-label={t('Verwaltung')}><div className="brand"><Logo /><b>{t('Nido')}</b></div>{NAV.map(([p, n, I]) => <button key={p} aria-current={page === p ? 'page' : undefined} onClick={() => go(p)}><I size={19} strokeWidth={1.8} />{n}</button>)}</nav>
     <main className="admin" key={page}>{page !== 'start' && <button className="backline" onClick={() => go('start')}><ChevronLeft size={18} />{t('Verwaltung')}</button>}<TopBar title={page === 'start' ? t('Verwaltung') : ALL.find((n) => n[0] === page)![1]} />
-      {{ start: () => <Start go={go} />, devices: () => <Devices go={go} />, people: () => <People />, automations: () => <Automations />, plugins: () => <Plugins />, themes: () => <ThemesPage />, storage: () => <StoragePage />, link: () => <LinkPage />, connect: () => <AwayPage />, backups: () => <Backups />, log: () => <Log />, settings: () => <SettingsPage /> }[page]()}</main></div>;
+      {{ start: () => <Start go={go} />, devices: () => <Devices go={go} />, people: () => <People />, automations: () => <Automations />, plugins: () => <Plugins />, themes: () => <ThemesPage />, ai: () => <AiPage />, storage: () => <StoragePage />, link: () => <LinkPage />, connect: () => <AwayPage />, backups: () => <Backups />, log: () => <Log />, settings: () => <SettingsPage /> }[page]()}</main></div>;
 }
 mount(<Gate need="admin" setup={<Setup onDone={() => { location.hash = 'start'; }} />}><App /></Gate>);
