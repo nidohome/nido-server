@@ -23,13 +23,14 @@ test('CSS-Prüfung: frei gestalten ja, nachladen und Code nein', () => {
 
 test('Mitgelieferte Themes, für alle wählen, Datei ohne Anmeldung laden', async () => {
   const list = await ben.ok('GET', '/api/themes');
-  assert.deepEqual(list.filter((t: any) => t.builtin).map((t: any) => t.id).sort(), ['ozean', 'tageslicht', 'terminal']);
+  assert.deepEqual(list.filter((t: any) => t.builtin).map((t: any) => t.id).sort(), ['morgenzeitung', 'ozean', 'tageslicht', 'terminal']);
+  const v = list.find((t: any) => t.id === 'terminal').version;
   assert.equal((await ben.req('PATCH', '/api/settings', { theme: 'ozean' })).status, 403);
   assert.equal((await admin.req('PATCH', '/api/settings', { theme: 'gibts-nicht' })).status, 400);
   await admin.ok('PATCH', '/api/settings', { theme: 'terminal' });
   const info = await new App(s.base).ok('GET', '/api/info');
-  assert.deepEqual(info.theme, { id: 'terminal', version: '1.0.0', css: 'theme.css', appearance: 'dark' });
-  const r = await fetch(`${s.base}/api/themes/terminal/files/theme.css?v=1.0.0`);
+  assert.deepEqual(info.theme, { id: 'terminal', version: v, css: 'theme.css', appearance: 'dark' });
+  const r = await fetch(`${s.base}/api/themes/terminal/files/theme.css?v=${v}`);
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type')!, /text\/css/); assert.match(r.headers.get('cache-control')!, /immutable/); assert.match(await r.text(), /blink/);
   assert.equal((await fetch(`${s.base}/api/themes/terminal/files/manifest.json`)).status, 404);
   assert.equal((await fetch(`${s.base}/api/themes/terminal/files/..%2F..%2Fnido.db`)).status, 404);
