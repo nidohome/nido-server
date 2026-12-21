@@ -4,6 +4,16 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-21 · Bluetooth für Erweiterungen, Fehlermeldungen von Erweiterungen
+
+- Erweiterungen mit dem Recht „bluetooth“ bekommen die Adresse des Systembusses mit, über den Linux Bluetooth anbietet. Grund: Die neue
+  Erweiterung Bluetooth (Repo nido-plugins) steuert Hue-Lampen ohne Bridge (`server/src/home/plugins.ts`).
+- Im Docker-Container braucht Bluetooth `/run/dbus`. Die Zeile steht auskommentiert in `deploy/docker-compose.yml`.
+- Fehlermeldungen von Erweiterungen kommen jetzt bei dir an, zum Beispiel „Drück erst den runden Knopf auf der Bridge“. Bisher stand dort
+  nur „Da ist im Server etwas schiefgelaufen“ (`server/src/home/plugins.ts`).
+- In der Verwaltung hat die Erweiterung Bluetooth den Knopf „Lampen koppeln“ (`admin/src/plugins.tsx`).
+- Test mit einem nachgebauten BlueZ und einer Hue-Lampe: suchen, koppeln, schalten, Farbe (`server/test/bluetooth.test.ts`).
+
 ## 2026-12-21 · Platten, Schächte und RAID aller Nido-Geräte
 
 - Die Seite *Speicher* zeigt jetzt alle Nido-Geräte im Zuhause: dieses, das verknüpfte Nido Speicher, gekoppelte und im Heimnetz

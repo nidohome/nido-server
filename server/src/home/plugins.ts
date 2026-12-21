@@ -102,7 +102,8 @@ export class Plugins {
     const child = fork(runner, [], {
       cwd: e.dir,
       // Das Plugin bekommt keine Umgebungsvariablen des Servers und darf nur seinen eigenen Ordner lesen
-      env: { NODE_NO_WARNINGS: '1', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) },
+      // Mit dem Recht „bluetooth“ zusätzlich die Adresse des Systembusses, über den Linux Bluetooth anbietet (BlueZ)
+      env: { NODE_NO_WARNINGS: '1', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), ...(e.manifest.permissions.includes('bluetooth') && process.env.DBUS_SYSTEM_BUS_ADDRESS ? { NIDO_DBUS: process.env.DBUS_SYSTEM_BUS_ADDRESS } : {}) },
       execArgv: ['--permission', `--allow-fs-read=${runner}`, `--allow-fs-read=${join(e.dir, '*')}`, '--max-old-space-size=128'],
       stdio: ['ignore', 'ignore', 'pipe', 'ipc']
     });
@@ -124,7 +125,8 @@ export class Plugins {
         const w = run.waiting.get(m.id);
         if (!w) return;
         run.waiting.delete(m.id); clearTimeout(w.timer);
-        if (m.ok) w.ok(m.value); else w.fail(new Error(m.error || 'Fehlgeschlagen'));
+        // Die Meldung des Plugins ist für Menschen geschrieben („Drück erst den Knopf auf der Bridge“) und soll auch ankommen
+        if (m.ok) w.ok(m.value); else w.fail(new HttpError(502, m.error || 'Fehlgeschlagen'));
       }
     });
     child.on('error', (err) => { e.error = err.message; });

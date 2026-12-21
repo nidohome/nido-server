@@ -30,6 +30,8 @@ services:
       - ${NIDO_STORAGE:-./storage}:/storage
       # Nur für das freiwillige Foto-Backup: zweite Platte oder eingebundenes anderes NAS. In der Verwaltung als Ziel „/backup“ wählen.
       # - /pfad/zur/zweiten/platte:/backup
+      # Nur für die Erweiterung Bluetooth (Hue-Lampen ohne Bridge): Der Rechner braucht Bluetooth und BlueZ. Das # entfernen.
+      # - /run/dbus:/run/dbus:ro
 
   matter:
     image: ghcr.io/matter-js/matterjs-server:stable

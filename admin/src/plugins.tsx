@@ -7,6 +7,7 @@ const PERM: Record<string, string> = { network: 'Netzwerk', 'storage:read': 'Dat
 type Act = { name: string; title: string; button: string; text: string; fields: Array<[string, string, string?]>; adds?: boolean };
 /** Was sich bei den mitgelieferten Erweiterungen von Hand anstoßen lässt */
 const ACTIONS: Record<string, Act[]> = {
+  bluetooth: [{ name: 'pair', title: 'Hue-Lampen per Bluetooth', button: 'Lampen koppeln', text: 'Die Lampe muss nah am Server sein, meist im selben Raum. Mach sie vorher in der Hue-App sichtbar (Einstellungen, Sprachassistenten, Amazon Alexa oder Google Home) oder schalte sie aus und wieder ein. Die Suche dauert etwa 10 Sekunden.', fields: [], adds: true }],
   hue: [{ name: 'pair', title: 'Hue Bridge koppeln', button: 'Bridge koppeln', text: 'Drück zuerst den runden Knopf auf der Bridge und tippe dann innerhalb von 30 Sekunden auf Koppeln.', fields: [] }],
   matter: [{ name: 'commission', title: 'Matter-Gerät koppeln', button: 'Gerät koppeln', text: 'Der Code steht auf dem Gerät oder in der Anleitung: 11 oder 21 Ziffern, oder der Text unter dem QR-Code (MT:…).', fields: [['code', 'Matter-Code', 'MT:… oder 1234-567-8901']], adds: true }],
   wiz: [{ name: 'probe', title: 'WiZ per Adresse', button: 'Per IP hinzufügen', text: 'Falls die Suche eine Lampe nicht findet.', fields: [['ip', 'IP-Adresse', '192.168.178.40']], adds: true }],
