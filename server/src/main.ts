@@ -24,6 +24,7 @@ import { PhotoLinks } from './storage/links.ts';
 import { Photos } from './storage/photos.ts';
 import { Storage } from './storage/storage.ts';
 import { Direct } from './network/direct.ts';
+import { Fleet, Machine } from './storage/fleet.ts';
 import { Tailnet } from './network/tailnet.ts';
 import { Takeout } from './storage/takeout.ts';
 import { errText, uid } from './core/util.ts';
@@ -47,6 +48,11 @@ export async function startNido(over: Partial<Config> = {}) {
   // Nach dem Zurückspielen fehlt, was danach dazukam. Für die Apps darf das nicht wie „gelöscht“ aussehen.
   if (restored) db.set('photos.epoch', uid());
   const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub), mirror = cfg.storage ? new Mirror(cfg, db, hub, storage, photos) : null, takeout = new Takeout(db, hub, storage, photos), tailnet = new Tailnet(cfg, db, hub), direct = new Direct(cfg, db);
+  // Platten und RAID dieses Geräts. Läuft eine Wiederherstellung, warten Fotosuche und Foto-Backup.
+  const machine = new Machine(db, hub, storage, () => (['nido', 'nido-speicher'].includes(cfg.host) ? (cfg.home ? 'Nido Server' : 'Nido Speicher') : cfg.host), () => (mirror?.config.choice === 'on' && mirror.config.path ? [{ name: 'Foto-Backup', path: mirror.config.path }] : []));
+  const fleet = new Fleet(cfg, db, hub, link, machine), paused = photos.paused;
+  photos.paused = () => paused() || machine.busy();
+  if (mirror) mirror.busy = () => machine.busy();
   // Der Server bringt nur die Verwaltung mit. Die anderen Web-Apps gibt es nur, wenn NIDO_WEB auf sie zeigt.
   const web = [...['photos', 'files', 'media', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: join(cfg.webDir, n) })), ...(cfg.home ? [{ prefix: '/', dir: join(cfg.webDir, 'dashboard') }] : [])]
     .filter((a) => cfg.webDir && existsSync(join(a.dir, 'index.html')));
@@ -56,14 +62,14 @@ export async function startNido(over: Partial<Config> = {}) {
 
   let closing: Promise<void> | null = null;
   const stop = () => (closing ??= (async () => {
-    clearInterval(hourly); clearInterval(nasTimer); quiet?.(); auto.stop(); link.close(); live.close();
+    clearInterval(hourly); clearInterval(nasTimer); quiet?.(); machine.stop(); fleet.stop(); auto.stop(); link.close(); live.close();
     for (const s of servers) { s.close(); s.closeAllConnections(); }
     await takeout.close(); await mirror?.close(); await hub.plugins.stopAll(); await connect.stop(); await funnel.close(); await tailnet.close(); await direct.close(); hub.close(); db.close();
   })());
   // Docker und Nido OS starten den Dienst nach dem Beenden von selbst neu
   const restart = () => { void stop().then(() => process.exit(0)); };
   const links = new PhotoLinks(db, auth, photos), funnel = new Funnel(db, tailnet);
-  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, restart });
+  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, restart });
 
   const http = createServer((q, s) => void router.handle(q, s));
   // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten
@@ -78,7 +84,8 @@ export async function startNido(over: Partial<Config> = {}) {
     await direct.init(pair, (q, s) => void router.handle(q, s));
   } catch (e) { console.warn('HTTPS nicht verfügbar:', errText(e)); }
 
-  const quiet = cfg.mdns ? announce(cfg.port, cfg.host, () => hub.settings().homeName) : null;
+  const quiet = cfg.mdns ? announce(cfg.port, cfg.host, () => hub.settings().homeName, machine.id) : null;
+  machine.start(); fleet.start();
   if (cfg.home) { hub.plugins.startAll(); void connect.start(); link.start(); } else auto.stop();
   tailnet.start(); if (cfg.storage) funnel.init((q, s) => void router.handle(q, s));
   const chores = async () => {
@@ -103,7 +110,7 @@ export async function startNido(over: Partial<Config> = {}) {
   const nasTimer = setInterval(() => void quietly(nasSpace), 60000);
   const hourly = setInterval(() => void quietly(chores), 3600000);
   void quietly(chores).then(() => { if (closing) return; mirror?.tick(); if (cfg.storage) void takeout.resume(); });
-  return { cfg, db, auth, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, direct, stop };
+  return { cfg, db, auth, hub, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, direct, machine, fleet, stop };
 }
 
 if (import.meta.main) {

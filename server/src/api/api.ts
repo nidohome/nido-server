@@ -20,16 +20,17 @@ import type { Takeout } from '../storage/takeout.ts';
 import { PARTS, type PartKind, type Photos } from '../storage/photos.ts';
 import type { PhotoLinks } from '../storage/links.ts';
 import { type Storage, sendFile, sendStatic } from '../storage/storage.ts';
+import type { Fleet, Machine } from '../storage/fleet.ts';
 import { HttpError, bad, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
-  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct } = s, { auth, plugins } = hub;
+  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet } = s, { auth, plugins } = hub;
 
   const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
     const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
@@ -257,6 +258,15 @@ export function routes(r: Router, s: Services) {
     access: b.access === undefined ? undefined : strList(b.access, 'Zugriff').filter((x) => x === '*' || admin.includes(x)), primary: b.primary === undefined ? undefined : bool(b.primary, 'Hauptspeicher')
   });
   const afterStorage = (c: Ctx, what: string) => { hub.audit(c.who, 'Speicher', what); hub.emit({ type: 'changed', what: 'storage' }); void photos.scan(); void media.scan(); };
+  // Platten, Schächte und RAID. Gekoppelte Nido-Geräte und das verknüpfte Nido Home dürfen nur hier hinein, nicht an die Dateien.
+  r.add('open', 'GET /api/hardware', (c) => { if (c.who.user?.role !== 'admin' && !link.trusted(c.req) && !fleet.trusted(c.req)) throw new HttpError(401, 'Bitte anmelden'); return machine.read(); });
+  r.add('admin', 'PATCH /api/hardware', async (c) => { const b = obj(await c.json()); machine.set({ ...(b.bays !== undefined ? { bays: num(b.bays, 'Schächte', 0, 60) } : {}), ...(b.name !== undefined ? { name: optStr(b.name, 'Name', 60) || '' } : {}) }); hub.audit(c.who, 'Speicher', 'Gerät angepasst'); });
+  r.add('admin', 'GET /api/fleet', (c) => fleet.list(c.q('demo') === '1' || cfg.demo));
+  r.add('admin', 'POST /api/fleet/code', () => fleet.startCode());
+  r.add('open', 'POST /api/fleet/claim', async (c) => { const b = obj(await c.json()); return fleet.claim(str(b.code, 'Code', 20), str(b.id, 'Kennung', 60), str(b.name, 'Name', 60), c.ip); });
+  r.add('admin', 'POST /api/fleet/pair', async (c) => { const b = obj(await c.json()), x = await fleet.pair(str(b.address, 'Adresse', 200), str(b.code, 'Code', 20)); hub.audit(c.who, 'Speicher', `Mit „${x.name}“ gekoppelt`); return x; });
+  r.add('admin', 'DELETE /api/fleet/:id', (c) => { fleet.unpair(c.params[0]); hub.audit(c.who, 'Speicher', 'Gerät entkoppelt'); });
+  r.add('admin', 'DELETE /api/fleet/viewers/:id', (c) => { fleet.forget(c.params[0]); hub.audit(c.who, 'Speicher', 'Einblick für ein Gerät entzogen'); });
   r.add('admin', 'GET /api/storage', () => storage.withStatus());
   r.add('admin', 'POST /api/storage', async (c) => { const x = await storage.save(readSource(await c.json(), auth.users().map((u) => u.id))); afterStorage(c, `„${x.name}“ hinzugefügt`); return x; });
   r.add('admin', 'PATCH /api/storage/:id', async (c) => { const x = await storage.save(readSource(await c.json(), auth.users().map((u) => u.id)), c.params[0]); afterStorage(c, `„${x.name}“ geändert`); return x; });

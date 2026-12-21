@@ -19,3 +19,10 @@ pre { white-space: pre-wrap; word-break: break-all; background: rgba(0, 0, 0, 0.
 @media (max-width: 860px) { .shell { display: block; } .side { display: none; } .admin { padding: calc(16px + var(--safe-t)) 18px 60px; } .backline { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; color: var(--accent); font-weight: 500; } }
 @media (min-width: 861px) { .menu-card { display: none; } }
 .steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; } .steps a { color: var(--accent); }
+
+.fleet { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; align-items: start; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.slot { display: flex; flex-direction: column; gap: 2px; padding: 10px 11px; border-radius: 14px; background: var(--card-2); box-shadow: inset 3px 0 0 var(--line); min-width: 0; }
+.slot b { font-size: 17px; font-weight: 500; } .bar.fill i { background: rgba(255, 255, 255, 0.38); } .slot.ok { box-shadow: inset 3px 0 0 var(--mint); } .slot.warm { box-shadow: inset 3px 0 0 var(--accent); } .slot.bad { box-shadow: inset 3px 0 0 #ff6b6b; }
+.slot.empty { background: transparent; box-shadow: none; border: 1.5px dashed var(--line); justify-content: center; min-height: 82px; }
+@media (max-width: 860px) { .fleet { grid-template-columns: minmax(0, 1fr); } }

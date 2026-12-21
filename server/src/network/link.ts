@@ -164,6 +164,14 @@ export class Link {
     this.agent ??= u.protocol === 'https:' ? new TlsAgent({ keepAlive: true, ...pin(t) }) : new Agent({ keepAlive: true });
     return u.protocol === 'https:' ? httpsRequest({ ...o, agent: this.agent as TlsAgent }) : httpRequest({ ...o, agent: this.agent });
   }
+  /** Platten und RAID des verknüpften Nido Speicher. null = nichts verknüpft. */
+  async hardware(): Promise<{ name: string; address: string; data: unknown } | null> {
+    const t = this.target;
+    if (!t) return null;
+    const r = await this.ask(t, 'GET', '/api/hardware');
+    if (r.status !== 200) throw new Error(String(r.data.error || `Antwort ${r.status}`));
+    return { name: t.name, address: t.url, data: r.data };
+  }
   private ask(t: Target, method: string, path: string, body?: unknown) {
     return new Promise<Reply>((ok, fail) => {
       const data = body === undefined ? '' : JSON.stringify(body);
@@ -203,8 +211,8 @@ export class Link {
 }
 
 /** Nur genau dieses Zertifikat zählt. Der Name darin ist egal, weil sich Adressen im Heimnetz ändern. */
-const pin = (t: Target) => (t.cert ? { ca: t.cert, checkServerIdentity: () => undefined } : {});
-function certOf(host: string, port: number) {
+export const pin = (t: { cert: string }) => (t.cert ? { ca: t.cert, checkServerIdentity: () => undefined } : {});
+export function certOf(host: string, port: number) {
   return new Promise<string>((ok, fail) => {
     const s = tlsConnect({ host, port, rejectUnauthorized: false }, () => {
       const raw = s.getPeerCertificate()?.raw; s.end();

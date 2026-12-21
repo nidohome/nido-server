@@ -183,6 +183,76 @@ export interface StorageSource {
   foreign?: boolean;
 }
 
+/** Eine Platte in einem Nido-Gerät */
+export interface DiskInfo {
+  id: string;
+  model: string;
+  size: number;
+  kind: 'hdd' | 'ssd' | 'nvme' | 'usb';
+  /** Schacht ab 1, nur bei eingebauten Platten */
+  bay?: number;
+  /** Platz für die Anzeige: „Schacht 2“, „M.2 1“, „USB“ */
+  slot: string;
+  /** Grad Celsius, wenn die Platte es verrät */
+  temp?: number;
+  /** Zu welchem Verbund sie gehört */
+  pool?: string;
+  /** data = im Verbund, spare = Reserve, failed = ausgefallen, other = nicht für Nido eingebunden */
+  role: 'data' | 'spare' | 'failed' | 'other';
+}
+export type PoolLevel = 'raid0' | 'raid1' | 'raid5' | 'raid6' | 'raid10' | 'raidz1' | 'raidz2' | 'raidz3' | 'mirror' | 'shr1' | 'shr2' | 'linear' | 'single';
+/** Ein Speicherverbund: RAID, ZFS-Pool, Btrfs über mehrere Platten oder eine einzelne Platte */
+export interface PoolInfo {
+  id: string;
+  name: string;
+  level: PoolLevel;
+  tech: 'mdraid' | 'zfs' | 'btrfs' | 'lvm' | 'disk' | 'network';
+  disks: string[];
+  /** Nutzbare Größe in Byte */
+  size: number;
+  free?: number;
+  state: 'ok' | 'degraded' | 'rebuilding' | 'checking' | 'failed';
+  /** Fortschritt beim Wiederherstellen oder Prüfen, 0 bis 100 */
+  progress?: number;
+  minutesLeft?: number;
+  /** So viele Platten fehlen gerade */
+  missing: number;
+  /** So viele Platten dürfen ausfallen, ohne dass Daten verloren gehen */
+  tolerates: number;
+  /** Ordner von Nido, die hier liegen */
+  folders: string[];
+}
+/** Was in einem Nido-Gerät steckt */
+export interface Hardware {
+  id: string;
+  name: string;
+  vendor: string;
+  model: string;
+  kind: 'nas' | 'server';
+  /** Anzahl Schächte. `baysKnown` = aus dem Modell oder selbst eingetragen, sonst nur gezählt */
+  bays: number;
+  baysKnown: boolean;
+  m2: number;
+  disks: DiskInfo[];
+  pools: PoolInfo[];
+  /** Laufwerke lassen sich nur unter Linux auslesen (NAS, Docker, Nido OS) */
+  supported: boolean;
+}
+/** Ein Nido-Gerät im Heimnetz, mit oder ohne Einblick in seine Platten */
+export interface FleetDevice {
+  id: string;
+  name: string;
+  address: string;
+  /** self = dieses Gerät, link = verknüpftes Nido Speicher, paired = gekoppelt, found = nur gefunden, demo = Beispiel */
+  via: 'self' | 'link' | 'paired' | 'found' | 'demo';
+  online: boolean;
+  seenAt: number;
+  hardware?: Hardware;
+  error?: string;
+  /** Nur ein Beispiel für den Simulatormodus */
+  demo?: boolean;
+}
+
 export interface FileEntry { name: string; path: string; dir: boolean; size: number; mtime: number; mime?: string; writable: boolean }
 
 export interface Photo {
@@ -352,7 +422,7 @@ export type ServerEvent =
   | { type: 'snapshot'; data: Snapshot }
   | { type: 'device'; data: NidoDevice }
   | { type: 'device-removed'; id: string }
-  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' | 'backup' }
+  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' | 'backup' | 'hardware' }
   | { type: 'notification'; data: Notification }
   | { type: 'result'; id: string; ok: boolean; error?: string; needsPin?: boolean }
   | { type: 'photo-progress'; done: number; total: number }

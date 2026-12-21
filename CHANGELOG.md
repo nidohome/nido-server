@@ -4,6 +4,26 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-21 · Platten, Schächte und RAID aller Nido-Geräte
+
+- Die Seite *Speicher* zeigt jetzt alle Nido-Geräte im Zuhause: dieses, das verknüpfte Nido Speicher, gekoppelte und im Heimnetz
+  gefundene. Wer ein NAS und mehrere Homeserver hat, sieht alles an einer Stelle (`admin/src/hardware.tsx`, `server/src/storage/fleet.ts`).
+- Je Gerät: Modell, Schächte mit Platte oder frei, M.2 und USB, Größe und Temperatur jeder Platte. Die Zahl der Schächte kommt aus dem
+  Modell (Synology-Liste, sonst aus dem Namen bei QNAP, UGREEN, Asustor, TerraMaster) oder wird selbst eingetragen
+  (`server/src/storage/hardware.ts`).
+- RAID: Linux-RAID, Synology SHR (auch mit Cache darüber), ZFS und Btrfs werden erkannt, mit Stufe, Platten, nutzbarer Größe, wie viele
+  Platten ausfallen dürfen, Zustand und Fortschritt beim Wiederherstellen. Jeder Nido-Ordner zeigt, auf welchem Verbund er liegt.
+- Warum: Nido soll sauber mit RAID umgehen. Fehlt eine Platte oder fällt ein Verbund aus, kommt genau eine Meldung, auch nach einem
+  Neustart nicht doppelt. Während einer Wiederherstellung warten Fotosuche und Foto-Backup, damit das RAID schneller fertig ist
+  (`server/src/main.ts`, `server/src/storage/mirror.ts`). Ohne Foto-Backup erinnert die Seite daran, dass RAID kein Backup ist.
+- Andere Nido-Geräte melden im Heimnetz ihre Kennung, so zählt ein Gerät mit zwei Adressen nur einmal (`server/src/network/mdns.ts`).
+  Koppeln geht mit einem Code vom anderen Gerät, wie beim Verknüpfen, mit festgenageltem Zertifikat. Gekoppelte sehen nur Platten
+  und RAID (`GET /api/hardware`), keine Dateien. Der Einblick lässt sich auf dem anderen Gerät wieder entziehen.
+- Simulatormodus: Der Schalter *Beispielgeräte zeigen* zeigt ein Synology DS923+ mit freiem Schacht, ein UGREEN mitten in der
+  Wiederherstellung und einen Homeserver mit ZFS. Die Beispiele sind nachgebaute Systemdateien und laufen durch denselben Code wie
+  echte Geräte (`server/src/storage/hardware-demo.ts`).
+- Tests mit nachgebauten Ausgaben von Synology, QNAP, ZFS und Btrfs, dazu Koppeln zwischen zwei Servern (`server/test/hardware.test.ts`).
+
 ## 2026-12-20 · Foto-Backup verschlüsseln
 
 - Das Backup lässt sich mit einem eigenen Passwort verschlüsseln, damit eine verlorene oder gestohlene Platte nichts verrät. Dazu gibt

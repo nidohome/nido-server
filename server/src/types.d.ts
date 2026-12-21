@@ -4,6 +4,8 @@ declare module 'multicast-dns' {
   interface Mdns {
     on(ev: 'query', fn: (q: { questions: Question[] }) => void): void;
     on(ev: 'error', fn: (e: Error) => void): void;
+    on(ev: 'response', fn: (r: { answers: Answer[]; additionals?: Answer[] }) => void): void;
+    query(q: { questions: Question[] }): void;
     respond(r: { answers: Answer[]; additionals?: Answer[] }): void;
     destroy(): void;
   }

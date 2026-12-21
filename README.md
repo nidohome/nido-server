@@ -88,6 +88,18 @@ Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fot
 - Ist die Platte nicht da, schreibt Nido nichts und versucht es jede Stunde wieder.
 - Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts, bis jemand entscheidet.
 
+## Platten und RAID
+
+In der Verwaltung unter *Speicher* stehen alle Nido-Geräte im Zuhause, jedes mit seinen Schächten, Platten und Speicherverbünden.
+
+- Erkannt wird Linux-RAID (Synology, QNAP, UGREEN, Asustor, TerraMaster und die meisten Homeserver), Synology SHR, ZFS und Btrfs über mehrere Platten. Dazu einzelne Platten, USB-Platten und Netzwerkfreigaben.
+- Alles kommt aus `/sys` und `/proc`. Das sieht auch der Docker-Container ohne Sonderrechte. Für ZFS braucht es zusätzlich das Programm `zpool`.
+- Die Zahl der Schächte kommt aus dem Modell. Kennt Nido es nicht, zählt es die Platten und man trägt die richtige Zahl selbst ein.
+- Jeder Ordner zeigt, auf welchem Verbund er liegt, wie viel frei ist und wie viele Platten ausfallen dürfen.
+- Fehlt eine Platte, fällt ein Verbund aus oder wird eine Platte heißer als 60 °C, meldet Nido das einmal. Wird ein Verbund wiederhergestellt, warten Fotosuche und Foto-Backup, bis er fertig ist.
+- Andere Nido-Geräte findet der Server im Heimnetz (mDNS, Kennung im TXT-Eintrag). In ihre Platten schaut er erst nach dem Koppeln mit einem Code vom anderen Gerät. Gekoppelte Geräte sehen nur Platten und RAID, keine Dateien. Das verknüpfte Nido Speicher ist ohne Code dabei.
+- Der Schalter *Beispielgeräte zeigen* blendet ein Synology mit SHR, ein UGREEN mitten in der Wiederherstellung und einen Homeserver mit ZFS ein. Sie laufen durch denselben Lesecode wie ein echtes Gerät (`server/src/storage/hardware-demo.ts`).
+
 ## Sicherheit
 
 - Es gibt keine Standard-Passwörter. Ohne PIN macht Nido keine Tür auf.
@@ -97,4 +109,4 @@ Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fot
 
 ## Stand
 
-Automatische Tests laufen durch. Docker, Tailscale, Nido Connect und echte Geräte sind noch nicht getestet.
+Automatische Tests laufen durch. Docker, Tailscale, Nido Connect und echte Geräte sind noch nicht getestet. Platten und RAID sind nur mit nachgebauten Systemdateien getestet, noch nicht auf einem echten NAS.

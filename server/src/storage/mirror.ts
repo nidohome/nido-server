@@ -32,6 +32,8 @@ class Stopped extends Error {}
  */
 export class Mirror {
   private cfg: Config; private db: Db; private hub: Hub; private st: Storage; private photos: Photos;
+  /** Gerade wird ein RAID wiederhergestellt: dann nicht zusätzlich die Platten beschäftigen */
+  busy = () => false;
   private job: PhotoBackup['job'] = null; private running: Promise<void> | null = null; private halt = false; private timer: NodeJS.Timeout; private told = 0;
   /** Der Schlüssel liegt als eigene Datei neben der Datenbank, damit er in keiner Kopie der Datenbank landet */
   private vault: Vault | null = null; private info: VaultInfo | null = null; private keyFile: string;
@@ -212,7 +214,7 @@ export class Mirror {
     if (this.running) return;
     if (this.db.get('mirror.restoring', false)) { if (now - this.lastTry > 600000) { this.lastTry = now; void this.restore().catch((e) => console.warn('Zurückholen:', errText(e))); } return; }
     // Ist das Ziel gerade nicht da, jede Stunde noch einmal versuchen
-    if (!this.due(now) || now - this.lastTry < 3600000) return;
+    if (!this.due(now) || now - this.lastTry < 3600000 || this.busy()) return;
     this.lastTry = now; void this.run().catch(() => {});
   }
 
