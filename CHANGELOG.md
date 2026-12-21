@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-21 · Nido AI mit echtem Modell getestet
+
+- Getestet mit echtem llama.cpp und Qwen3 1.7B auf einem Mac (Apple-Chip, 16 GB). Laden, Prüfsumme und Start klappen, Antworten kommen nach 2 bis 14 Sekunden.
+- Die Seite „Nido AI“ blieb nach dem Laden bei „Wird geladen …“ hängen: Die Meldung „KI geändert“ ging nur als Gesamtstand raus, nicht an die Seite. Jetzt bekommen Admins sie direkt (`server/src/api/live.ts`).
+- Türen: Das kleine Modell hat sich Gründe ausgedacht („nicht in der Liste“). Bitten wie „Mach die Haustür auf“ beantwortet Nido jetzt selbst, ohne das Modell zu fragen. Will das Modell trotzdem eine Tür öffnen, auch in einem Ablauf, bricht Nido ab und sagt dasselbe (`server/src/ai/assistant.ts`).
+- Das Modell hat „30 Minuten vor Sonnenuntergang“ erfunden. Ein Versatz bleibt jetzt nur, wenn man Minuten oder vorher/nachher sagt (`server/src/ai/assistant.ts`).
+- Bei „Licht in der Küche an“ ohne Lampe in der Küche hat das Modell die Kaffeemaschine eingeschaltet. Jetzt schaltet Nido bei Licht-Bitten nur Lampen und Schalter und sagt sonst, dass es dort kein Licht gibt (`server/src/ai/assistant.ts`).
+
 ## 2026-12-21 · Nido AI: lokale KI fürs Zuhause
 
 - Neue Seite „Nido AI“ in der Verwaltung. Ein Sprachmodell rechnet komplett zu Hause, ohne Konto und ohne Abo. Es schaltet Geräte, startet Szenen und schlägt Abläufe vor, wenn man es in eigenen Worten sagt (`server/src/ai/assistant.ts`, `admin/src/ai.tsx`).

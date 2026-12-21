@@ -95,7 +95,7 @@ In der Verwaltung unter *Nido AI*. Ein Sprachmodell, das komplett zu Hause rechn
 
 - Rechenprogramm ist llama.cpp, die Modelle sind Qwen3 in drei Größen (1,8 GB, 2,5 GB und 5 GB). Beides lädt Nido erst, wenn ein Admin es ausdrücklich möchte, prüft die Prüfsummen und legt es im Datenordner unter `ai/` ab. Danach braucht die KI kein Internet.
 - Rechnen kann jedes Nido-Gerät im Zuhause. Nido zeigt alle gekoppelten Geräte mit Arbeitsspeicher und schlägt das stärkste vor, ein Mac mini mit Apple-Chip rechnet am schnellsten. Das Gerät mit den Räumen und Geräten fragt dann dort an. Gekoppelt wird wie beim Speicher, mit einem Code.
-- Es gelten die Rechte der Person, die fragt. Türen öffnet Nido AI nie, abschließen schon. Abläufe sind nur ein Vorschlag, bis man sie speichert.
+- Es gelten die Rechte der Person, die fragt. Türen öffnet Nido AI nie, abschließen schon. Das prüft Nido selbst im Code, nicht das Modell. Abläufe sind nur ein Vorschlag, bis man sie speichert.
 - Mit `NIDO_AI_URL` lässt sich statt des eigenen Rechenprogramms ein schon laufender llama.cpp-Server nutzen.
 
 ## Sprachen

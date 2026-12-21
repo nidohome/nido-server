@@ -14,16 +14,24 @@ const TOOLS = [
   { type: 'function', function: { name: 'control_device', description: 'Switch or adjust one device. Only set the fields that should change.', parameters: { type: 'object', properties: {
     device_id: { type: 'string' }, on: { type: 'boolean' }, brightness: { type: 'number', description: '1-100 %' }, color: { type: 'string', description: 'hex like #ff8800' },
     kelvin: { type: 'number', description: '2000 warm to 6500 cold' }, position: { type: 'number', description: 'blind/cover 0 closed to 100 open' }, target_temp: { type: 'number', description: '°C' },
-    lock: { type: 'string', enum: ['lock'], description: 'Only locking is possible. Opening doors is never allowed.' } }, required: ['device_id'] } } },
+    lock: { type: 'string', enum: ['lock', 'unlock'], description: 'lock or unlock a door lock. Nido itself decides what is allowed.' } }, required: ['device_id'] } } },
   { type: 'function', function: { name: 'run_scene', description: 'Run a saved scene.', parameters: { type: 'object', properties: { scene_id: { type: 'string' } }, required: ['scene_id'] } } },
   { type: 'function', function: { name: 'propose_automation', description: 'Prepare a new routine. It is NOT saved, the user confirms it afterwards.', parameters: { type: 'object', properties: {
     name: { type: 'string' }, triggers: { type: 'array', items: { type: 'object' } }, conditions: { type: 'array', items: { type: 'object' } }, actions: { type: 'array', items: { type: 'object' } } }, required: ['name', 'triggers', 'actions'] } } }
 ];
 
 const ROUTINE_HELP = `Routine format:
-triggers: {"type":"time","at":"HH:MM","days":[0-6, 0=Sunday]} | {"type":"sun","event":"sunrise"|"sunset","offsetMin":-30} | {"type":"presence","event":"first-home"|"all-away"} | {"type":"device","deviceId":"…","key":"on"|"open"|"motion"|"water"|"locked"|"temperature"|"humidity","op":"=="|"!="|">"|"<","value":…}
+triggers: {"type":"time","at":"HH:MM","days":[0-6, 0=Sunday]} | {"type":"sun","event":"sunrise"|"sunset","offsetMin":0} (offsetMin only if the user names minutes before (-) or after (+)) | {"type":"presence","event":"first-home"|"all-away"} | {"type":"device","deviceId":"…","key":"on"|"open"|"motion"|"water"|"locked"|"temperature"|"humidity","op":"=="|"!="|">"|"<","value":…}
 conditions: {"type":"time","from":"HH:MM","to":"HH:MM"} | {"type":"sun","is":"up"|"down"} | {"type":"presence","is":"home"|"away"} | {"type":"device",…same as trigger}
 actions: {"type":"device","deviceId":"…","command":{"on":true,"brightness":40}} | {"type":"scene","sceneId":"…"} | {"type":"delay","seconds":60} | {"type":"notify","text":"…"}`;
+
+/** Bitten, eine Tür zu öffnen, beantwortet Nido selbst, ohne Modell: das kleine Modell erfindet sonst Gründe */
+const OPEN_DOOR = /(?<!\p{L})(?:haus|garten|keller|terrassen|balkon|wohnungs|front|garage|garagen|hof|einfahrts|tür)?(?:tür|türe|tor|schloss|door|gate|lock)(?!\p{L}).{0,40}(?<!\p{L})(?:auf|öffne\p{L}*|entrieg\p{L}*|aufschließen|aufmachen|open|unlock)(?!\p{L})|(?<!\p{L})(?:öffne\p{L}*|entrieg\p{L}*|open|unlock)(?!\p{L}).{0,40}(?:haus|garten|keller|terrassen|balkon|wohnungs|front|garage|garagen|hof|einfahrts|tür)?(?:tür|türe|tor|schloss|door|gate|lock)(?!\p{L})/iu;
+
+/** Will das Modell irgendwo eine Tür öffnen, direkt oder in einem Ablauf? Das macht Nido AI nie. */
+function unlocks(call: ToolCall) {
+  return /"lock"\s*:\s*"(unlock|latch)"/.test(call.function.arguments || '');
+}
 
 const state = (d: NidoDevice) => {
   const s = d.state, out: string[] = [];
@@ -53,7 +61,8 @@ export class Assistant {
     const snap = this.hub.snapshot(who.user), rooms = new Map(snap.rooms.map((r) => [r.id, r.name]));
     const now = new Date();
     const system = `You are Nido, the assistant of a private smart home. Answer in ${lang === 'en' ? 'English' : 'German (du, simple words)'}, short, one or two sentences.
-Use the tools to act. Never invent device or scene ids, use only the ones listed. You cannot open or unlock doors, tell the user to use the app with their PIN.
+Use the tools to act. Never invent device or scene ids, use only the ones listed. Only add details the user asked for. Do not invent times, offsets or extra devices.
+Only switch a device whose type fits the request (a light request needs type light). If none fits, switch nothing and say which devices exist in that room.
 If the user wants something to happen automatically or regularly, call propose_automation. Say that the routine still needs to be confirmed.
 It is ${now.toLocaleString('de-DE', { weekday: 'long', hour: '2-digit', minute: '2-digit' })} (day ${now.getDay()}).
 Rooms: ${snap.rooms.map((r) => r.name).join(', ') || 'none'}
@@ -63,19 +72,22 @@ Scenes (id | name): ${snap.scenes.map((s) => `${s.id} | ${s.name}`).join('; ') |
 ${ROUTINE_HELP}`;
     const messages: Array<Record<string, unknown>> = [{ role: 'system', content: system }, { role: 'user', content: text }];
     const done: string[] = []; let draft: Automation | undefined;
+    const noDoor = { text: lang === 'en' ? 'For safety I don’t open doors. Please use the app with your PIN.' : 'Türen öffne ich aus Sicherheitsgründen nicht. Nimm dafür bitte die App mit deiner PIN.', done };
+    if (OPEN_DOOR.test(text)) return noDoor;
     for (let round = 0; round < 4; round++) {
       const r = await brain(messages, TOOLS);
       if (!r.tool_calls.length) return { text: r.content || (done.length ? done.join(', ') : '…'), done, ...(draft ? { draft } : {}) };
       messages.push({ role: 'assistant', content: r.content || '', tool_calls: r.tool_calls });
       for (const call of r.tool_calls) {
-        const result = await this.run(who, call).then((x) => { if (x.done) done.push(x.done); if (x.draft) draft = x.draft; return x.result; }, (e) => `Error: ${errText(e)}`);
+        if (unlocks(call)) return noDoor;
+        const result = await this.run(who, call, text).then((x) => { if (x.done) done.push(x.done); if (x.draft) draft = x.draft; return x.result; }, (e) => `Error: ${errText(e)}`);
         messages.push({ role: 'tool', tool_call_id: call.id, content: result });
       }
     }
     return { text: done.join(', ') || '…', done, ...(draft ? { draft } : {}) };
   }
 
-  private async run(who: Who, call: ToolCall): Promise<{ result: string; done?: string; draft?: Automation }> {
+  private async run(who: Who, call: ToolCall, asked: string): Promise<{ result: string; done?: string; draft?: Automation }> {
     let a: Record<string, unknown>;
     try { a = JSON.parse(call.function.arguments || '{}'); } catch { return { result: 'Error: arguments are not valid JSON' }; }
     if (call.function.name === 'control_device') {
@@ -90,6 +102,8 @@ ${ROUTINE_HELP}`;
       if (typeof a.target_temp === 'number') c.targetTemp = a.target_temp;
       if (a.lock === 'lock') c.lock = 'lock';
       if (!Object.keys(c).length) return { result: 'Error: nothing to change' };
+      // Kleine Modelle nehmen sonst irgendein Gerät im Raum, etwa die Kaffeemaschine für „Licht in der Küche“
+      if (/licht|lampe|leuchte|light|lamp/i.test(asked) && d.type !== 'light' && d.type !== 'switch') return { result: `Error: ${d.name} is not a light. Do not switch it. Tell the user there is no light there.` };
       await this.hub.command(who, d.id, c);
       return { result: 'ok', done: d.name };
     }
@@ -100,7 +114,10 @@ ${ROUTINE_HELP}`;
       return { result: 'ok', done: s.name };
     }
     if (call.function.name === 'propose_automation') {
-      const draft = this.auto.save({ name: a.name, triggers: a.triggers, conditions: a.conditions ?? [], actions: a.actions, enabled: true }, undefined, true);
+      // Kleine Modelle erfinden gern „30 Minuten vorher“: Versatz nur, wenn die Person Minuten oder vorher/nachher sagt
+      const said = /\d|vor|nach|früh|spät|before|after|early|late/i.test(asked);
+      const triggers = Array.isArray(a.triggers) ? a.triggers.map((t: Record<string, unknown>) => (t && t.type === 'sun' && !said ? { ...t, offsetMin: 0 } : t)) : a.triggers;
+      const draft = this.auto.save({ name: a.name, triggers, conditions: a.conditions ?? [], actions: a.actions, enabled: true }, undefined, true);
       return { result: 'ok, shown to the user for confirmation', draft };
     }
     return { result: 'Error: unknown tool' };

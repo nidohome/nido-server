@@ -58,7 +58,8 @@ test('Befehle fürs Zuhause: schaltet, Türen öffnen nie, Abläufe nur als Vors
   const lamp = (await admin.ok('GET', '/api/snapshot')).devices.find((d: any) => d.name === 'Stehlampe');
   assert.equal(lamp.state.on, true); assert.equal(lamp.state.brightness, 30);
   const door = await admin.ok('POST', '/api/ai/ask', { text: 'Mach die Haustür auf' });
-  assert.deepEqual(door.done, []); assert.match(door.text, /nothing to change/);
+  assert.deepEqual(door.done, []); assert.match(door.text, /Türen öffne ich/);
+  assert.equal((await admin.ok('GET', '/api/snapshot')).devices.find((d: any) => d.name === 'Haustür').state.locked, true);
   const before = (await admin.ok('GET', '/api/snapshot')).automations.length;
   const r = await admin.ok('POST', '/api/ai/ask', { text: 'Bei Sonnenuntergang Stehlampe an' });
   assert.ok(r.draft, JSON.stringify(r)); assert.equal(r.draft.name, 'Abendlicht'); assert.equal(r.draft.triggers[0].event, 'sunset');
