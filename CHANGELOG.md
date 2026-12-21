@@ -4,6 +4,15 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-21 · Deutsch und Englisch
+
+- Nido gibt es jetzt auf Englisch. In den Einstellungen der Verwaltung wählt man die Sprache für das ganze Zuhause und für dieses Gerät (`packages/ui/src/language.tsx`).
+- Der deutsche Text bleibt im Code stehen und ist der Schlüssel für die Übersetzung: `t('Gerät entfernen')`. Fertige Meldungen vom Server mit eingesetzten Werten übersetzt `tr()` über Platzhalter-Muster (`packages/shared/src/i18n.ts`, `packages/ui/src/lang.ts`). So geht nichts kaputt, wenn eine Übersetzung fehlt.
+- Der Server antwortet mit Fehlern in der Sprache der Anfrage (`X-Nido-Lang`, sonst die Browsersprache, sonst die des Zuhauses) und schickt Push-Mitteilungen in der Sprache des Handys. Unter `/api/i18n/en` liefert er seine Texte und die aller Erweiterungen an die Apps (`server/src/core/i18n.ts`, `server/src/api/http.ts`, `server/src/core/push.ts`).
+- Sprachdateien: `lang/en.json` für Server und Verwaltung, `packages/ui/lang/en.json` für die gemeinsamen Bausteine. Erweiterungen bringen eigene `lang/en.json` mit, Themes Name und Beschreibung unter `i18n` im Manifest (`server/src/core/themes.ts`).
+- Datum und Zahlen richten sich nach der Sprache. Sätze, die vorher aus Stücken zusammengesetzt waren (Abläufe, Speicher), sind jetzt ganze Sätze, damit sie sich übersetzen lassen (`admin/src/automations.tsx`, `admin/src/hardware.tsx`).
+- `scripts/i18n.mjs` zeigt, welche Texte in einer Sprachdatei noch fehlen. Neuer Test `server/test/i18n.test.ts`.
+
 ## 2026-12-21 · Updates per Knopfdruck und Push-Mitteilungen
 
 - Nido schaut zweimal am Tag bei GitHub nach einer neuen Version und meldet sie einmal. In den Einstellungen der Verwaltung steht, was

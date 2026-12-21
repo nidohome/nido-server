@@ -1,4 +1,7 @@
 import { promises as fs } from 'node:fs';
+import type { Texts } from '../core/i18n.ts';
+import { langOf } from '../core/i18n.ts';
+import { isLang, pickLang } from '@nido/shared/i18n';
 import { dirname, join, resolve } from 'node:path';
 import QRCode from 'qrcode';
 import type { PhotoBackupConfig, AuditEntry, DeviceCommand, DiscoveredDevice, HomeInfo, HomeSettings, NidoUser, Role, StorageSource } from '@nido/shared';
@@ -27,7 +30,7 @@ import { ICON, type Push, SERVICE_WORKER } from '../core/push.ts';
 import { readFile } from 'node:fs/promises';
 import { HttpError, bad, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; updates: Updates; push: Push; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; updates: Updates; push: Push; texts: Texts; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
@@ -45,7 +48,9 @@ export function routes(r: Router, s: Services) {
 
   // ---- Einrichten und Anmelden ----
   const activeTheme = () => { const id = hub.settings().theme; if (!id || !themes.has(id)) return null; const m = themes.get(id).manifest; return { id, version: m.version, css: m.css, appearance: m.appearance }; };
-  r.add('open', 'GET /api/info', (): HomeInfo => ({ theme: activeTheme(), homeName: auth.setupDone ? hub.settings().homeName : 'Nido', version: VERSION, protocol: PROTOCOL_VERSION, setupDone: auth.setupDone, httpsPort: cfg.httpsPort, modules: hub.reach().modules, services: hub.reach().services, demo: cfg.demo }));
+  // Texte des Servers und aller Erweiterungen in einer Sprache, für Meldungen, Fehler und Erweiterungen in den Apps
+  r.add('open', 'GET /api/i18n/:lang', (c) => { const l = c.params[0]; if (!isLang(l)) throw notFound('Diese Sprache gibt es nicht'); return s.texts.dict(l); });
+  r.add('open', 'GET /api/info', (): HomeInfo => ({ theme: activeTheme(), lang: hub.settings().language, homeName: auth.setupDone ? hub.settings().homeName : 'Nido', version: VERSION, protocol: PROTOCOL_VERSION, setupDone: auth.setupDone, httpsPort: cfg.httpsPort, modules: hub.reach().modules, services: hub.reach().services, demo: cfg.demo }));
   let settingUp = false;
   r.add('open', 'POST /api/setup', async (c) => {
     if (auth.setupDone || settingUp) throw forbidden('Nido ist schon eingerichtet');
@@ -167,7 +172,7 @@ export function routes(r: Router, s: Services) {
   r.add('open', 'GET /api/push/sw.js', (c) => { c.res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' }); c.res.end(SERVICE_WORKER); });
   r.add('open', 'GET /api/push/icon.svg', (c) => { c.res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' }); c.res.end(ICON); });
   r.add('member', 'GET /api/push', (c) => ({ key: push.publicKey, devices: push.devices(c.who.user.id) }));
-  r.add('member', 'POST /api/push', async (c) => { const b = obj(await c.json()); return { id: push.add(c.who.user.id, obj(b.subscription) as never, str(b.name ?? 'Gerät', 'Name', 60), levels(b.levels)) }; });
+  r.add('member', 'POST /api/push', async (c) => { const b = obj(await c.json()); return { id: push.add(c.who.user.id, obj(b.subscription) as never, str(b.name ?? 'Gerät', 'Name', 60), levels(b.levels), langOf(c.req.headers, pickLang(hub.settings().language))) }; });
   r.add('member', 'PATCH /api/push/:id', async (c) => { push.update(c.who.user.id, c.params[0], levels(obj(await c.json()).levels)); });
   r.add('member', 'DELETE /api/push/:id', (c) => { push.remove(c.who.user.id, c.params[0]); });
   r.add('member', 'POST /api/push/:id/test', (c) => push.test(c.who.user.id, c.params[0]));
@@ -229,11 +234,11 @@ export function routes(r: Router, s: Services) {
   });
   r.add('admin', 'POST /api/plugins/:id/action/:name', async (c) => ({ result: await plugins.action(c.params[0], c.params[1], await c.json()) ?? null }));
   r.add('admin', 'POST /api/plugins/inspect', async (c) => { const p = plugins.inspect(await c.json(pkgMax)); return { manifest: p.manifest, files: Object.keys(p.files) }; });
-  r.add('admin', 'POST /api/plugins/install', async (c) => { const m = await plugins.install(await c.json(pkgMax)); hub.audit(c.who, 'Plugin', `${m.name} ${m.version} installiert`); return m; });
-  r.add('admin', 'DELETE /api/plugins/:id', async (c) => { await plugins.uninstall(c.params[0]); hub.audit(c.who, 'Plugin', `${c.params[0]} entfernt`); });
+  r.add('admin', 'POST /api/plugins/install', async (c) => { s.texts.reset(); const m = await plugins.install(await c.json(pkgMax)); hub.audit(c.who, 'Plugin', `${m.name} ${m.version} installiert`); return m; });
+  r.add('admin', 'DELETE /api/plugins/:id', async (c) => { s.texts.reset(); await plugins.uninstall(c.params[0]); hub.audit(c.who, 'Plugin', `${c.params[0]} entfernt`); });
   const storeUrl = () => { const x = hub.settings(); if (!x.storeEnabled) throw bad('Der Plugin-Store ist ausgeschaltet'); return x.storeUrl; };
   r.add('admin', 'GET /api/store', () => plugins.store(storeUrl()));
-  r.add('admin', 'POST /api/store/:id/install', async (c) => { const m = await plugins.installFromStore(storeUrl(), c.params[0]); hub.audit(c.who, 'Plugin', `${m.name} ${m.version} aus dem Store installiert`); return m; });
+  r.add('admin', 'POST /api/store/:id/install', async (c) => { s.texts.reset(); const m = await plugins.installFromStore(storeUrl(), c.params[0]); hub.audit(c.who, 'Plugin', `${m.name} ${m.version} aus dem Store installiert`); return m; });
 
   // ---- Einstellungen, Protokoll, Sicherungen ----
   r.add('admin', 'PATCH /api/settings', async (c) => {
@@ -246,6 +251,7 @@ export function routes(r: Router, s: Services) {
     if (b.storeEnabled !== undefined) p.storeEnabled = bool(b.storeEnabled, 'Store');
     if (b.storeUrl !== undefined) { p.storeUrl = str(b.storeUrl, 'Store-Adresse', 300); if (!/^https?:\/\//.test(p.storeUrl)) throw bad('Die Store-Adresse muss mit https:// anfangen'); }
     if (b.backupPath !== undefined) p.backupPath = optStr(b.backupPath, 'Sicherungsordner', 500) || '';
+    if (b.language !== undefined) { p.language = optStr(b.language, 'Sprache', 5) || ''; if (p.language && !isLang(p.language)) throw bad('Diese Sprache gibt es nicht'); }
     if (b.theme !== undefined) { p.theme = optStr(b.theme, 'Theme', 40) || ''; if (p.theme && !themes.has(p.theme)) throw bad('Dieses Theme gibt es nicht'); }
     hub.setSettings(p);
     hub.audit(c.who, 'Einstellungen', Object.keys(p).join(', '));

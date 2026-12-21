@@ -1,2 +1,2 @@
 { "name": "@nido/shared", "version": "0.1.0", "private": true, "type": "module",
-  "exports": { ".": "./src/index.ts", "./client": "./src/client.ts", "./color": "./src/color.ts", "./sun": "./src/sun.ts" } }
+  "exports": { ".": "./src/index.ts", "./client": "./src/client.ts", "./color": "./src/color.ts", "./sun": "./src/sun.ts", "./i18n": "./src/i18n.ts" } }

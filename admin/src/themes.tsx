@@ -1,20 +1,23 @@
+import { t, lang } from '@nido/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Download, Palette, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import type { ThemeInfo, ThemeManifest } from '@nido/shared';
 import { Button, Confirm, Field, Sheet, applyTheme, attempt, deviceTheme, nido, setDeviceTheme, size, toast, useFetch, useNido, type ThemeRef } from '@nido/ui';
+/** Name in der Sprache des Geräts, wenn das Theme ihn mitbringt */
+const themeName = (it: ThemeInfo) => it.i18n?.[lang]?.name ?? it.name;
 
 type Pkg = { nido: 1; kind: 'theme'; manifest: ThemeManifest; files: Record<string, string> };
-const ref = (t: ThemeInfo | ThemeManifest): ThemeRef => ({ id: t.id, version: t.version, css: t.css, appearance: t.appearance });
-const fileUrl = (t: ThemeInfo, name: string) => nido.url(`/api/themes/${t.id}/files/${encodeURIComponent(name)}?v=${encodeURIComponent(t.version)}`);
+const ref = (it: ThemeInfo | ThemeManifest): ThemeRef => ({ id: it.id, version: it.version, css: it.css, appearance: it.appearance });
+const fileUrl = (it: ThemeInfo, name: string) => nido.url(`/api/themes/${it.id}/files/${encodeURIComponent(name)}?v=${encodeURIComponent(it.version)}`);
 const slug = (s: string) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'mein-theme';
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const unb64 = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', gif: 'image/gif', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
 
 /** Kleine Vorschau aus Bild oder Hauptfarben */
-function Swatch({ t }: { t?: ThemeInfo }) {
-  if (t?.preview) return <img className="swatch" src={fileUrl(t, t.preview)} alt="" />;
-  const c = t?.colors || {}, bg = c.bg || '#0b0a0d', text = c.text || '#f6f3ee', accent = c.accent || '#ffb367', card = c.card || 'rgba(255,255,255,0.08)';
+function Swatch({ t: it }: { t?: ThemeInfo }) {
+  if (it?.preview) return <img className="swatch" src={fileUrl(it, it.preview)} alt="" />;
+  const c = it?.colors || {}, bg = c.bg || '#0b0a0d', text = c.text || '#f6f3ee', accent = c.accent || '#ffb367', card = c.card || 'rgba(255,255,255,0.08)';
   return <div className="swatch" style={{ background: bg, color: text }}><div style={{ background: card }}><b className="serif" style={{ fontSize: 22 }}>Aa</b><i style={{ background: accent }} /></div></div>;
 }
 
@@ -56,21 +59,21 @@ function Editor({ start, onClose }: { start: Pkg | null; onClose: () => void }) 
   useEffect(() => () => { document.getElementById('nido-theme-preview')?.remove(); applyTheme(); }, []);
   const add = (list: FileList | null) => { for (const f of Array.from(list || [])) { const r = new FileReader(); r.onload = () => setFiles((x) => ({ ...x, [f.name.replace(/[^\w.-]/g, '-')]: String(r.result).split(',')[1] })); r.readAsDataURL(f); } };
   const save = () => attempt(async () => {
-    const manifest = { id, name: name.trim(), version: `1.0.${Date.now() % 1e7}`, author: m?.author && own ? m.author : 'Ich', description: desc, appearance: light ? 'light' : 'dark', colors, css: 'theme.css' };
+    const manifest = { id, name: name.trim(), version: `1.0.${Date.now() % 1e7}`, author: m?.author && own ? m.author : t('Ich'), description: desc, appearance: light ? 'light' : 'dark', colors, css: 'theme.css' };
     await nido.post('/api/themes', { nido: 1, kind: 'theme', manifest, files: { ...files, 'theme.css': b64(full) } });
     onClose();
-  }, 'Theme gespeichert');
-  const ColorPick = ({ k, label }: { k: string; label: string }) => <label className="colorpick"><input type="color" value={colors[k] || '#888888'} onChange={(e) => setColors({ ...colors, [k]: e.target.value })} /><span className="small">{label}</span>{colors[k] && <button type="button" className="small dim" onClick={() => { const { [k]: _, ...rest } = colors; setColors(rest); }}>zurück</button>}</label>;
-  return <Sheet title={own ? `${m!.name} bearbeiten` : 'Neues Theme'} onClose={onClose}><div className="stack">
-    <div className="row wrap"><Field label="Name"><input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Mein Theme" /></Field></div>
-    <Field label="Beschreibung"><input className="input" value={desc} maxLength={300} onChange={(e) => setDesc(e.target.value)} /></Field>
-    <fieldset className="rooms"><legend className="small dim">Grundton</legend><button type="button" className="chip" aria-pressed={!light} onClick={() => setLight(false)}>Dunkel</button><button type="button" className="chip" aria-pressed={light} onClick={() => setLight(true)}>Hell</button></fieldset>
-    <fieldset className="rooms"><legend className="small dim">Farben</legend><ColorPick k="bg" label="Hintergrund" /><ColorPick k="text" label="Schrift" /><ColorPick k="accent" label="Akzent" /><ColorPick k="card" label="Karten" /></fieldset>
-    <Field label="CSS" hint="Alles, was CSS kann, auch Animationen und eigene Schriften. Jede App hat ein Kennzeichen: html[data-app=&quot;admin&quot;], &quot;dashboard&quot;, &quot;photos&quot;, &quot;files&quot;, &quot;media&quot;, &quot;control&quot;, &quot;guest&quot;. Nicht erlaubt: JavaScript und Dateien aus dem Internet."><textarea className="input code" rows={14} spellCheck={false} value={css} onChange={(e) => setCss(e.target.value)} /></Field>
-    <div className="stack tight"><div className="row"><span className="grow small dim">Bilder und Schriften im Theme. Im CSS mit url(name) verwenden.</span><label className="btn small"><Upload size={15} />Hinzufügen<input type="file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.avif,.gif,.svg,.woff2,.woff,.ttf,.otf" onChange={(e) => { add(e.target.files); e.target.value = ''; }} /></label></div>
-      {Object.keys(files).length > 0 && <div className="card list">{Object.entries(files).map(([n, d]) => <div key={n} className="row"><code className="grow clip">{n}</code><span className="small dim num">{size(d.length * 0.75)}</span><button className="btn small" onClick={() => setCss((c) => `${c}\n/* url(${n}) */`)}>Einfügen</button><button className="icon-btn" aria-label="Entfernen" onClick={() => { const { [n]: _, ...rest } = files; setFiles(rest); }}><Trash2 size={16} /></button></div>)}</div>}</div>
-    <div className="row"><span className="grow">Vorschau auf dieser Seite</span><button className="btn small" onClick={() => setLive(!live)}>{live ? 'Aus' : 'An'}</button></div>
-    <Button className="primary wide" disabled={!name.trim()} onClick={save}>Speichern</Button>
+  }, t('Theme gespeichert'));
+  const ColorPick = ({ k, label }: { k: string; label: string }) => <label className="colorpick"><input type="color" value={colors[k] || '#888888'} onChange={(e) => setColors({ ...colors, [k]: e.target.value })} /><span className="small">{label}</span>{colors[k] && <button type="button" className="small dim" onClick={() => { const { [k]: _, ...rest } = colors; setColors(rest); }}>{t('zurück')}</button>}</label>;
+  return <Sheet title={own ? `${m!.name} bearbeiten` : t('Neues Theme')} onClose={onClose}><div className="stack">
+    <div className="row wrap"><Field label={t('Name')}><input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={t('Mein Theme')} /></Field></div>
+    <Field label={t('Beschreibung')}><input className="input" value={desc} maxLength={300} onChange={(e) => setDesc(e.target.value)} /></Field>
+    <fieldset className="rooms"><legend className="small dim">{t('Grundton')}</legend><button type="button" className="chip" aria-pressed={!light} onClick={() => setLight(false)}>{t('Dunkel')}</button><button type="button" className="chip" aria-pressed={light} onClick={() => setLight(true)}>{t('Hell')}</button></fieldset>
+    <fieldset className="rooms"><legend className="small dim">{t('Farben')}</legend><ColorPick k="bg" label={t('Hintergrund')} /><ColorPick k="text" label={t('Schrift')} /><ColorPick k="accent" label={t('Akzent')} /><ColorPick k="card" label={t('Karten')} /></fieldset>
+    <Field label="CSS" hint={t('Alles, was CSS kann, auch Animationen und eigene Schriften. Jede App hat ein Kennzeichen: html[data-app="admin"], "dashboard", "photos", "files", "media", "control", "guest". Nicht erlaubt: JavaScript und Dateien aus dem Internet.')}><textarea className="input code" rows={14} spellCheck={false} value={css} onChange={(e) => setCss(e.target.value)} /></Field>
+    <div className="stack tight"><div className="row"><span className="grow small dim">{t('Bilder und Schriften im Theme. Im CSS mit url(name) verwenden.')}</span><label className="btn small"><Upload size={15} />{t('Hinzufügen')}<input type="file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.avif,.gif,.svg,.woff2,.woff,.ttf,.otf" onChange={(e) => { add(e.target.files); e.target.value = ''; }} /></label></div>
+      {Object.keys(files).length > 0 && <div className="card list">{Object.entries(files).map(([n, d]) => <div key={n} className="row"><code className="grow clip">{n}</code><span className="small dim num">{size(d.length * 0.75)}</span><button className="btn small" onClick={() => setCss((c) => `${c}\n/* url(${n}) */`)}>{t('Einfügen')}</button><button className="icon-btn" aria-label={t('Entfernen')} onClick={() => { const { [n]: _, ...rest } = files; setFiles(rest); }}><Trash2 size={16} /></button></div>)}</div>}</div>
+    <div className="row"><span className="grow">{t('Vorschau auf dieser Seite')}</span><button className="btn small" onClick={() => setLive(!live)}>{live ? t('Aus') : 'An'}</button></div>
+    <Button className="primary wide" disabled={!name.trim()} onClick={save}>{t('Speichern')}</Button>
   </div></Sheet>;
 }
 
@@ -79,30 +82,30 @@ export function ThemesPage() {
   const { snap } = useNido(), s = snap!.settings, { data, error, refresh } = useFetch<ThemeInfo[]>('/api/themes', ['settings']);
   const [mine, setMine] = useState(deviceTheme()), [edit, setEdit] = useState<Pkg | null | undefined>(), [del, setDel] = useState<ThemeInfo | null>(null);
   const home = s.theme, here = mine === undefined ? home : mine?.id || '';
-  useEffect(() => { applyTheme(home && data?.find((t) => t.id === home) ? ref(data.find((t) => t.id === home)!) : null); }, [home, data]);
-  const forAll = (t: ThemeInfo | null) => attempt(() => nido.patch('/api/settings', { theme: t?.id || '' }), t ? `„${t.name}“ gilt jetzt für alle` : 'Alle sehen wieder das normale Nido');
-  const onlyHere = (t: ThemeInfo | null | undefined) => { setDeviceTheme(t === undefined ? undefined : t ? ref(t) : null); setMine(deviceTheme()); toast(t === undefined ? 'Dieses Gerät folgt wieder dem Zuhause' : 'Gilt jetzt auf diesem Gerät'); };
-  const load = (id: string, copy: boolean) => attempt(async () => { const p = await nido.get<Pkg>(`/api/themes/${id}/export`); setEdit(copy ? { ...p, manifest: { ...p.manifest, id: `${p.manifest.id}-vorlage`, name: `${p.manifest.name} (eigen)`, author: 'Ich' } } : p); });
-  const pick = (f?: File) => f && attempt(async () => { let raw: unknown; try { raw = JSON.parse(await f.text()); } catch { throw new Error('Das ist keine Theme-Datei von Nido'); } await nido.post('/api/themes', raw); refresh(); }, 'Theme installiert');
+  useEffect(() => { applyTheme(home && data?.find((it) => it.id === home) ? ref(data.find((it) => it.id === home)!) : null); }, [home, data]);
+  const forAll = (it: ThemeInfo | null) => attempt(() => nido.patch('/api/settings', { theme: it?.id || '' }), it ? t('„{0}“ gilt jetzt für alle', themeName(it)) : t('Alle sehen wieder das normale Nido'));
+  const onlyHere = (it: ThemeInfo | null | undefined) => { setDeviceTheme(it === undefined ? undefined : it ? ref(it) : null); setMine(deviceTheme()); toast(it === undefined ? t('Dieses Gerät folgt wieder dem Zuhause') : t('Gilt jetzt auf diesem Gerät')); };
+  const load = (id: string, copy: boolean) => attempt(async () => { const p = await nido.get<Pkg>(`/api/themes/${id}/export`); setEdit(copy ? { ...p, manifest: { ...p.manifest, id: `${p.manifest.id}-vorlage`, name: `${p.manifest.name} (eigen)`, author: t('Ich') } } : p); });
+  const pick = (f?: File) => f && attempt(async () => { let raw: unknown; try { raw = JSON.parse(await f.text()); } catch { throw new Error(t('Das ist keine Theme-Datei von Nido')); } await nido.post('/api/themes', raw); refresh(); }, t('Theme installiert'));
   const list = useMemo(() => [null, ...(data || [])] as Array<ThemeInfo | null>, [data]);
   return <>
-    <div className="head"><p className="dim">Themes ändern das Aussehen von Verwaltung, Dashboard, Photos, Files und Media. Völlig frei, solange es CSS ist. Für alle legst du hier fest, jedes Gerät darf zusätzlich ein eigenes wählen.</p>
-      <label className="btn"><Upload size={17} />Datei installieren<input type="file" accept=".json,.nido-theme" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label><button className="btn primary" onClick={() => setEdit(null)}><Plus size={17} />Theme erstellen</button></div>
+    <div className="head"><p className="dim">{t('Themes ändern das Aussehen von Verwaltung, Dashboard, Photos, Files und Media. Völlig frei, solange es CSS ist. Für alle legst du hier fest, jedes Gerät darf zusätzlich ein eigenes wählen.')}</p>
+      <label className="btn"><Upload size={17} />{t('Datei installieren')}<input type="file" accept=".json,.nido-theme" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label><button className="btn primary" onClick={() => setEdit(null)}><Plus size={17} />{t('Theme erstellen')}</button></div>
     {error && <p className="err">{error}</p>}
-    {mine !== undefined && <p className="card small" style={{ marginBottom: 12 }}>Dieses Gerät hat ein eigenes Theme. <button className="link" style={{ color: 'var(--accent)' }} onClick={() => onlyHere(undefined)}>Wieder wie das Zuhause</button></p>}
-    <div className="cards">{list.map((t) => { const id = t?.id || ''; return <article key={id || 'nido'} className="card stack tight">
-      <Swatch t={t || undefined} />
-      <div className="row"><div className="grow" style={{ minWidth: 0 }}><h2 className="clip">{t?.name || 'Nido'}</h2><p className="small dim clip">{t ? `${t.author} · ${t.appearance === 'light' ? 'hell' : 'dunkel'}${t.builtin ? '' : ` · ${size(t.size)}`}` : 'Das normale Aussehen'}</p></div>{home === id && <span className="badge warm">Für alle</span>}{here === id && mine !== undefined && <span className="badge ok">Hier</span>}</div>
-      {t?.description && <p className="small dim">{t.description}</p>}
+    {mine !== undefined && <p className="card small" style={{ marginBottom: 12 }}>{t('Dieses Gerät hat ein eigenes Theme.')}{' '}<button className="link" style={{ color: 'var(--accent)' }} onClick={() => onlyHere(undefined)}>{t('Wieder wie das Zuhause')}</button></p>}
+    <div className="cards">{list.map((it) => { const id = it?.id || ''; return <article key={id || 'nido'} className="card stack tight">
+      <Swatch t={it || undefined} />
+      <div className="row"><div className="grow" style={{ minWidth: 0 }}><h2 className="clip">{it ? themeName(it) : t('Nido')}</h2><p className="small dim clip">{it ? `${it.author} · ${it.appearance === 'light' ? 'hell' : 'dunkel'}${it.builtin ? '' : ` · ${size(it.size)}`}` : t('Das normale Aussehen')}</p></div>{home === id && <span className="badge warm">{t('Für alle')}</span>}{here === id && mine !== undefined && <span className="badge ok">{t('Hier')}</span>}</div>
+      {it?.description && <p className="small dim">{it.i18n?.[lang]?.description ?? it.description}</p>}
       <div className="row wrap" style={{ gap: 8, marginTop: 'auto', paddingTop: 6 }}>
-        {home !== id ? <Button className="small" onClick={() => forAll(t)}><Check size={15} />Für alle</Button> : null}
-        {here !== id || mine === undefined ? <button className="btn small" onClick={() => onlyHere(t)}>Nur hier</button> : null}
-        {t && (t.builtin ? <button className="btn small" onClick={() => void load(t.id, true)}><Pencil size={14} />Als Vorlage</button> : <button className="btn small" onClick={() => void load(t.id, false)}><Pencil size={14} />Bearbeiten</button>)}
-        {t && <a className="icon-btn" aria-label="Als Datei speichern" href={`data:application/json,`} onClick={(e) => { e.preventDefault(); void attempt(async () => { const p = await nido.get<Pkg>(`/api/themes/${t.id}/export`), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(p)], { type: 'application/json' })); a.download = `${t.id}.nido-theme`; a.click(); }); }}><Download size={16} /></a>}
-        {t && !t.builtin && <button className="icon-btn" aria-label="Entfernen" onClick={() => setDel(t)}><Trash2 size={16} /></button>}
+        {home !== id ? <Button className="small" onClick={() => forAll(it)}><Check size={15} />{t('Für alle')}</Button> : null}
+        {here !== id || mine === undefined ? <button className="btn small" onClick={() => onlyHere(it)}>{t('Nur hier')}</button> : null}
+        {it && (it.builtin ? <button className="btn small" onClick={() => void load(it.id, true)}><Pencil size={14} />{t('Als Vorlage')}</button> : <button className="btn small" onClick={() => void load(it.id, false)}><Pencil size={14} />{t('Bearbeiten')}</button>)}
+        {it && <a className="icon-btn" aria-label={t('Als Datei speichern')} href={`data:application/json,`} onClick={(e) => { e.preventDefault(); void attempt(async () => { const p = await nido.get<Pkg>(`/api/themes/${it.id}/export`), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(p)], { type: 'application/json' })); a.download = `${it.id}.nido-theme`; a.click(); }); }}><Download size={16} /></a>}
+        {it && !it.builtin && <button className="icon-btn" aria-label={t('Entfernen')} onClick={() => setDel(it)}><Trash2 size={16} /></button>}
       </div></article>; })}</div>
-    {!data?.length && !error && <p className="dim" style={{ marginTop: 12 }}><Palette size={15} style={{ verticalAlign: -2 }} /> Noch keine Themes außer dem normalen Nido.</p>}
+    {!data?.length && !error && <p className="dim" style={{ marginTop: 12 }}><Palette size={15} style={{ verticalAlign: -2 }} />{' '}{t('Noch keine Themes außer dem normalen Nido.')}</p>}
     {edit !== undefined && <Editor start={edit} onClose={() => { setEdit(undefined); refresh(); }} />}
-    {del && <Confirm title={`${del.name} entfernen?`} text="Wer es gerade nutzt, sieht wieder das normale Nido." yes="Entfernen" onClose={() => setDel(null)} onYes={() => void attempt(async () => { await nido.del(`/api/themes/${del.id}`); if (mine?.id === del.id) onlyHere(undefined); refresh(); }, 'Entfernt')} />}
+    {del && <Confirm title={`${del.name} entfernen?`} text={t('Wer es gerade nutzt, sieht wieder das normale Nido.')} yes={t('Entfernen')} onClose={() => setDel(null)} onYes={() => void attempt(async () => { await nido.del(`/api/themes/${del.id}`); if (mine?.id === del.id) onlyHere(undefined); refresh(); }, t('Entfernt'))} />}
   </>;
 }

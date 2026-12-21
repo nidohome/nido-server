@@ -417,6 +417,8 @@ export interface HomeInfo {
   demo: boolean;
   /** Theme für alle, mit Version, damit Browser eine neue Fassung laden */
   theme?: { id: string; version: string; css: string; appearance: 'dark' | 'light' } | null;
+  /** Sprache des Zuhauses, '' = jedes Gerät nimmt seine eigene */
+  lang?: string;
 }
 
 /** Ein Theme: CSS, Bilder und Schriften. JavaScript und Verweise ins Internet sind nicht erlaubt. */
@@ -433,6 +435,8 @@ export interface ThemeManifest {
   css: string;
   /** Vorschaubild im Theme, optional */
   preview?: string;
+  /** Name und Beschreibung in anderen Sprachen, etwa { en: { name: 'Ocean' } } */
+  i18n?: Record<string, { name?: string; description?: string }>;
 }
 export interface ThemeInfo extends ThemeManifest { builtin: boolean; size: number }
 
@@ -440,6 +444,8 @@ export interface HomeSettings {
   homeName: string;
   /** Theme für alle, '' = das normale Nido-Aussehen */
   theme: string;
+  /** Sprache für alle: 'de', 'en' oder '' = wie das jeweilige Gerät */
+  language: string;
   city: string;
   lat: number;
   lon: number;

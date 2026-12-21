@@ -46,6 +46,8 @@ export class Router {
   private auth: Auth;
   private apps: Array<{ prefix: string; dir: string }>;
   private cfg: Config; private link: Link;
+  /** Fehler in der Sprache der Anfrage */
+  translate: (req: IncomingMessage, text: string) => string = (_req, text) => text;
   constructor(auth: Auth, cfg: Config, link: Link, apps: Array<{ prefix: string; dir: string }>) { this.auth = auth; this.cfg = cfg; this.link = link; this.apps = apps; }
 
   add(level: Level, spec: string, run: Handler, media = false) {
@@ -61,7 +63,7 @@ export class Router {
     try {
       if (foreign && isApp(req, origin)) {
         res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Nido'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE'); res.setHeader('Access-Control-Max-Age', '600');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Nido, X-Nido-Lang'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE'); res.setHeader('Access-Control-Max-Age', '600');
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
         // Chrome fragt das, bevor eine App-Seite ins Heimnetz darf
         if (req.headers['access-control-request-private-network']) res.setHeader('Access-Control-Allow-Private-Network', 'true');
@@ -76,7 +78,7 @@ export class Router {
       if (res.headersSent) { res.destroy(); return; }
       // Nicht gelesene Uploads abbrechen, statt sie bis zum Ende anzunehmen
       if (!req.complete) res.setHeader('Connection', 'close');
-      send(res, known ? e.status : 500, { error: known ? errText(e) : 'Da ist im Server etwas schiefgelaufen', needsPin: known && e.needsPin ? true : undefined });
+      send(res, known ? e.status : 500, { error: this.translate(req, known ? errText(e) : 'Da ist im Server etwas schiefgelaufen'), needsPin: known && e.needsPin ? true : undefined });
     }
   }
 

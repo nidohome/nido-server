@@ -1,3 +1,4 @@
+import { homeLang, lang, loadServerWords, t, tr } from './lang';
 import { useSyncExternalStore } from 'react';
 import type { DeviceCommand, DeviceState, HomeInfo, NidoDevice, ServerEvent, Snapshot } from '@nido/shared';
 import { NidoError, nido } from '@nido/shared/client';
@@ -20,12 +21,12 @@ let toastId = 0;
 export function toast(text: string, bad = false) {
   const id = ++toastId;
   set({ toasts: [...state.toasts.slice(-2), { id, text, bad }] });
-  setTimeout(() => set({ toasts: state.toasts.filter((t) => t.id !== id) }), bad ? 5000 : 2800);
+  setTimeout(() => set({ toasts: state.toasts.filter((it) => it.id !== id) }), bad ? 5000 : 2800);
 }
 /** Führt etwas aus und zeigt Fehler verständlich an. Gibt true zurück, wenn es geklappt hat. */
 export async function attempt(fn: () => Promise<unknown>, done?: string) {
   try { await fn(); if (done) toast(done); return true; }
-  catch (e) { toast(e instanceof Error ? e.message : 'Das hat nicht geklappt', true); return false; }
+  catch (e) { toast(e instanceof Error ? tr(e.message) : t('Das hat nicht geklappt'), true); return false; }
 }
 
 // ---- Zustand anzeigen, bevor das Gerät geantwortet hat; bei Fehler springt es zurück ----
@@ -37,7 +38,9 @@ const preview = (c: DeviceCommand): DeviceState => ({
   ...(c.position !== undefined ? { position: c.position } : {}), ...(c.targetTemp !== undefined ? { targetTemp: c.targetTemp } : {})
 });
 let raw: Snapshot | null = null;
-const render = () => { if (raw) set({ snap: overlay.size ? { ...raw, devices: raw.devices.map((d) => { const o = overlay.get(d.id); return o ? { ...d, state: { ...d.state, ...o } } : d; }) } : raw }); };
+// Meldungen kommen auf Deutsch vom Server und werden hier in die Sprache des Geräts gebracht
+const said = (r: Snapshot): Snapshot => (lang === 'de' ? r : { ...r, notifications: r.notifications.map((n) => ({ ...n, text: tr(n.text) })) });
+const render = () => { if (raw) { const r = said(raw); set({ snap: overlay.size ? { ...r, devices: r.devices.map((d) => { const o = overlay.get(d.id); return o ? { ...d, state: { ...d.state, ...o } } : d; }) } : r }); } };
 
 /** Regler schicken viele Werte. Immer nur ein Befehl je Gerät ist unterwegs, danach folgt der neueste Stand. */
 export async function control(id: string, command: DeviceCommand): Promise<boolean> {
@@ -54,7 +57,7 @@ export async function control(id: string, command: DeviceCommand): Promise<boole
   let ok = true;
   while (me.next) {
     const c = me.next; me.next = null;
-    try { await nido.command(id, c); ok = true; } catch (e) { ok = false; if (!me.next) toast(e instanceof Error ? e.message : 'Das Gerät antwortet nicht', true); }
+    try { await nido.command(id, c); ok = true; } catch (e) { ok = false; if (!me.next) toast(e instanceof Error ? e.message : t('Das Gerät antwortet nicht'), true); }
   }
   flights.delete(id); overlay.delete(id); render();
   return ok;
@@ -62,7 +65,7 @@ export async function control(id: string, command: DeviceCommand): Promise<boole
 /** Türen: nie vorab anzeigen. Liefert 'pin', wenn der Server eine PIN verlangt. */
 export async function lockCommand(id: string, lock: 'lock' | 'unlock' | 'latch', pin?: string): Promise<'ok' | 'pin' | string> {
   try { await nido.command(id, { lock }, pin); return 'ok'; }
-  catch (e) { return e instanceof NidoError && e.needsPin && !pin ? 'pin' : e instanceof Error ? e.message : 'Das Schloss antwortet nicht'; }
+  catch (e) { return e instanceof NidoError && e.needsPin && !pin ? 'pin' : e instanceof Error ? e.message : t('Das Schloss antwortet nicht'); }
 }
 
 const extra = new Set<(ev: ServerEvent) => void>();
@@ -74,7 +77,7 @@ nido.on((ev) => {
     const has = raw.devices.some((d) => d.id === ev.data.id);
     raw = { ...raw, devices: has ? raw.devices.map((d): NidoDevice => (d.id === ev.data.id ? ev.data : d)) : [...raw.devices, ev.data] }; render();
   } else if (ev.type === 'device-removed' && raw) { raw = { ...raw, devices: raw.devices.filter((d) => d.id !== ev.id) }; render(); }
-  else if (ev.type === 'notification' && raw) { raw = { ...raw, notifications: [ev.data, ...raw.notifications] }; render(); toast(ev.data.text, ev.data.level !== 'info'); showLocal(ev.data); }
+  else if (ev.type === 'notification' && raw) { raw = { ...raw, notifications: [ev.data, ...raw.notifications] }; render(); toast(tr(ev.data.text), ev.data.level !== 'info'); showLocal({ ...ev.data, text: tr(ev.data.text) }); }
   else if (ev.type === 'bye') { raw = null; set({ status: 'login', snap: null, note: ev.reason }); }
   extra.forEach((f) => f(ev));
 });
@@ -86,7 +89,7 @@ export async function boot() {
   if (pair) history.replaceState(null, '', location.pathname + location.search);
   if (isNative() && !nido.base) { set({ status: 'server' }); return; }
   try {
-    const info = await nido.info(); set({ info }); applyTheme(info.theme);
+    const info = await nido.info(); set({ info }); applyTheme(info.theme); homeLang(info.lang); await loadServerWords();
     if (!info.setupDone) { set({ status: 'setup' }); return; }
     if (pair) { try { await nido.claim(pair); } catch (e) { set({ status: 'login', note: (e as Error).message }); return; } }
     raw = await nido.get<Snapshot>('/api/snapshot'); await nido.ensureMediaKey(); render(); set({ status: 'ready' }); nido.connect();
@@ -101,7 +104,7 @@ export async function pickServer(address: string) {
   let a = address.trim().replace(/\/+$/, ''); if (!/^https?:\/\//i.test(a)) a = `http://${a}`;
   if (!/:\d+$/.test(a) && a.startsWith('http://')) a += ':8080';
   const i = await fetch(`${a}/api/info`, { headers: { 'X-Nido': '1' }, signal: AbortSignal.timeout(5000) }).then((r) => r.json() as Promise<HomeInfo>).catch(() => null);
-  if (!i?.protocol) throw new Error('Dort antwortet kein Nido Server');
+  if (!i?.protocol) throw new Error(t('Dort antwortet kein Nido Server'));
   nido.setServer(a); await boot();
 }
 export function forgetServer() { nido.disconnect(); nido.token = ''; nido.setServer(''); raw = null; set({ status: 'server', snap: null }); }

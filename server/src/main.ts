@@ -28,6 +28,8 @@ import { Fleet, Machine } from './storage/fleet.ts';
 import { Themes } from './core/themes.ts';
 import { Updates } from './core/updates.ts';
 import { Push } from './core/push.ts';
+import { Texts, langOf } from './core/i18n.ts';
+import { type Lang, isLang, pickLang } from '@nido/shared/i18n';
 import { Tailnet } from './network/tailnet.ts';
 import { Takeout } from './storage/takeout.ts';
 import { errText, uid } from './core/util.ts';
@@ -61,6 +63,7 @@ export async function startNido(over: Partial<Config> = {}) {
     .filter((a) => cfg.webDir && existsSync(join(a.dir, 'index.html')));
   hub.reach = () => ({ modules: [...(cfg.home ? ['home' as const] : []), ...(cfg.storage ? ['storage' as const] : [])], services: [...(cfg.home ? ['devices', 'connect'] : []), ...(cfg.storage || link.joined ? ['photos', 'files', 'media'] : [])], web: web.map((a) => a.prefix), link: link.state() });
   const router = new Router(auth, cfg, link, [{ prefix: '/admin/', dir: join(cfg.root, 'admin/dist') }, ...web]);
+  router.translate = (req, text) => texts.tr(langOf(req.headers, homeLang()), text);
   const live = new Live(hub, link), servers: Server[] = [];
 
   let closing: Promise<void> | null = null;
@@ -74,10 +77,13 @@ export async function startNido(over: Partial<Config> = {}) {
   // Nach einem Update aus dem Quellcode startet der Starter (deploy/*.cmd) Nido mit Code 75 neu
   const updates = new Updates(cfg, db, hub, () => { hub.flush(); backups.create(true, hub.settings().backupPath); }, () => { void stop().then(() => process.exit(75)); });
   const push = new Push(db, cfg.dataDir);
+  // Sprachen: Server und Erweiterungen. Fehler gehen in der Sprache der Anfrage zurück, Mitteilungen in der des Handys.
+  const texts = new Texts(cfg.root, () => hub.plugins.dirs()), homeLang = (): Lang => pickLang(hub.settings().language);
+  push.tr = (l, text) => texts.tr(isLang(l) ? l : homeLang(), text);
   // Jede Meldung auch aufs Handy, an Mitglieder und Admins, die sie auf diesem Gerät haben wollen
   hub.subscribe((ev) => { if (ev.type === 'notification') void push.notify(ev.data, (id) => ['admin', 'member'].includes(auth.user(id)?.role || '')).catch(() => {}); });
   const links = new PhotoLinks(db, auth, photos), funnel = new Funnel(db, tailnet);
-  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push, restart });
+  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push, texts, restart });
 
   const http = createServer((q, s) => void router.handle(q, s));
   // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten

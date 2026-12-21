@@ -89,6 +89,20 @@ Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fot
 - Ist die Platte nicht da, schreibt Nido nichts und versucht es jede Stunde wieder.
 - Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts, bis jemand entscheidet.
 
+## Sprachen
+
+Nido gibt es auf Deutsch und Englisch. Die Sprache stellt man in den Einstellungen ein: für das ganze Zuhause in der Verwaltung, für ein einzelnes Gerät in der Verwaltung oder im Dashboard. Ohne Wahl nimmt jedes Gerät die Sprache seines Browsers oder Systems. Fehlermeldungen kommen in der Sprache des Geräts zurück, Push-Mitteilungen in der Sprache, die das Handy beim Einschalten hatte.
+
+Geschrieben wird überall auf Deutsch, der deutsche Text ist zugleich der Schlüssel: `t('Gerät entfernen')`, mit Platzhaltern `t('{0} Geräte', n)`. Die Übersetzungen liegen als einfache Liste „deutsch → übersetzt“ in Sprachdateien. Fehlt ein Eintrag, bleibt der deutsche Text stehen.
+
+- `lang/en.json`: Server und Verwaltung
+- `packages/ui/lang/en.json`: gemeinsame Bausteine wie Anmelden und Mitteilungen
+- `nido-app-desktop/apps/<App>/lang/en.json`: Dashboard, Photos, Files, Media, Control
+- `nido-plugins/<erweiterung>/lang/en.json`: je Erweiterung, auch für ihre Fehlermeldungen
+- Themes bringen Name und Beschreibung im Manifest unter `i18n` mit
+
+Fehlende Übersetzungen findet `node scripts/i18n.mjs lang/en.json admin/src`. Eine weitere Sprache braucht einen Eintrag in `packages/shared/src/i18n.ts` und je eine Datei `xx.json` neben den `en.json`.
+
 ## Updates und Mitteilungen
 
 In der Verwaltung unter *Einstellungen*. Nido fragt zweimal am Tag bei GitHub nach einer neuen Version (abschaltbar) und installiert sie per Knopf oder nachts. Im Docker-Container übernimmt das der Update-Helfer aus `deploy/docker-compose.yml`, aus dem Quellcode `git` und `npm`. Vor jedem Update legt Nido eine Sicherung an.

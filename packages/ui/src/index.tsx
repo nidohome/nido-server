@@ -1,3 +1,4 @@
+import { t, locale } from './lang';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
@@ -12,6 +13,8 @@ import { applyTheme, markApp } from './theme';
 export * from './store';
 export * from './theme';
 export * from './push';
+export * from './lang';
+export * from './language';
 export { nido } from '@nido/shared/client';
 
 export { FolderPick } from './folder-pick';
@@ -68,14 +71,14 @@ export function Sheet({ title, onClose, children, action }: { title: string; onC
   return (
     <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} style={{ outline: 'none' }}>
-        <header><h2>{title}</h2>{action}<button className="icon-btn" aria-label="Schließen" onClick={onClose}><X size={20} /></button></header>
+        <header><h2>{title}</h2>{action}<button className="icon-btn" aria-label={t('Schließen')} onClick={onClose}><X size={20} /></button></header>
         {children}
       </div>
     </div>
   );
 }
 export function Confirm({ title, text, yes, onYes, onClose }: { title: string; text: string; yes: string; onYes: () => void; onClose: () => void }) {
-  return <Sheet title={title} onClose={onClose}><div className="stack"><p className="dim">{text}</p><div className="row"><button className="btn grow" onClick={onClose}>Abbrechen</button><button className="btn danger grow" onClick={() => { onYes(); onClose(); }}>{yes}</button></div></div></Sheet>;
+  return <Sheet title={title} onClose={onClose}><div className="stack"><p className="dim">{text}</p><div className="row"><button className="btn grow" onClick={onClose}>{t('Abbrechen')}</button><button className="btn danger grow" onClick={() => { onYes(); onClose(); }}>{yes}</button></div></div></Sheet>;
 }
 
 export function PinSheet({ title, onPin, onClose }: { title: string; onPin: (pin: string) => Promise<string | null>; onClose: () => void }) {
@@ -87,11 +90,11 @@ export function PinSheet({ title, onPin, onClose }: { title: string; onPin: (pin
   }, [go]);
   return (
     <Sheet title={title} onClose={onClose}>
-      <p className={err ? 'err' : 'dim'} style={{ textAlign: 'center' }} role="status">{err || 'Gib deine persönliche PIN ein'}</p>
-      <div className="dots" aria-label={`${pin.length} Ziffern`}>{Array.from({ length: Math.max(4, pin.length) }, (_, i) => <i key={i} className={i < pin.length ? '' : 'off'} />)}</div>
+      <p className={err ? 'err' : 'dim'} style={{ textAlign: 'center' }} role="status">{err || t('Gib deine persönliche PIN ein')}</p>
+      <div className="dots" aria-label={t('{0} Ziffern', pin.length)}>{Array.from({ length: Math.max(4, pin.length) }, (_, i) => <i key={i} className={i < pin.length ? '' : 'off'} />)}</div>
       <div className="pinpad">
         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <button key={n} onClick={() => { setErr(''); setPin((p) => (p + n).slice(0, 10)); }}>{n}</button>)}
-        <button className="plain" aria-label="Letzte Ziffer löschen" onClick={() => setPin((p) => p.slice(0, -1))}><Delete /></button>
+        <button className="plain" aria-label={t('Letzte Ziffer löschen')} onClick={() => setPin((p) => p.slice(0, -1))}><Delete /></button>
         <button onClick={() => { setErr(''); setPin((p) => (p + '0').slice(0, 10)); }}>0</button>
         <button className="plain" style={{ fontSize: 17, fontWeight: 600, color: 'var(--accent)' }} disabled={pin.length < 4 || busy} onClick={() => void go()}>OK</button>
       </div>
@@ -102,7 +105,7 @@ export function PinSheet({ title, onPin, onClose }: { title: string; onPin: (pin
 export const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) => <label className="field"><span>{label}</span>{children}{hint && <span className="faint">{hint}</span>}</label>;
 export const Avatar = ({ user, size = 38 }: { user: Pick<NidoUser, 'name' | 'color'>; size?: number }) => <span className="avatar" style={{ background: user.color, width: size, height: size }} aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>;
 export const Empty = ({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children?: ReactNode }) => <div className="empty">{icon}<h2>{title}</h2><p>{text}</p>{children}</div>;
-export const Spinner = () => <div className="spinner" role="status" aria-label="Lädt" />;
+export const Spinner = () => <div className="spinner" role="status" aria-label={t('Lädt')} />;
 
 export function Button({ busyText, onClick, children, className = '', ...rest }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & { busyText?: string; onClick?: () => unknown }) {
   const [busy, setBusy] = useState(false), alive = useRef(true);
@@ -111,18 +114,18 @@ export function Button({ busyText, onClick, children, className = '', ...rest }:
 }
 
 const APPS = [
-  { path: '/control/', name: 'Steuerung', icon: Smartphone, roles: 'amg' }, { path: '/', name: 'Dashboard', icon: MonitorSmartphone, roles: 'amg' }, { path: '/photos/', name: 'Photos', icon: Images, roles: 'am' },
-  { path: '/files/', name: 'Files', icon: FolderOpen, roles: 'am' }, { path: '/media/', name: 'Media', icon: Film, roles: 'am' }, { path: '/admin/', name: 'Verwaltung', icon: Settings2, roles: 'a' }
+  { path: '/control/', name: t('Steuerung'), icon: Smartphone, roles: 'amg' }, { path: '/', name: t('Dashboard'), icon: MonitorSmartphone, roles: 'amg' }, { path: '/photos/', name: t('Photos'), icon: Images, roles: 'am' },
+  { path: '/files/', name: t('Files'), icon: FolderOpen, roles: 'am' }, { path: '/media/', name: t('Media'), icon: Film, roles: 'am' }, { path: '/admin/', name: t('Verwaltung'), icon: Settings2, roles: 'a' }
 ];
 /** Nido Home und Nido Speicher laufen auch einzeln. Gezeigt wird nur, was es hier gibt. */
 const runs = (path: string, s: Snapshot | null) => !s || ((path === '/admin/' || s.web.includes(path)) && (path === '/' || path === '/control/' ? s.modules.includes('home') : ['/photos/', '/files/', '/media/'].includes(path) ? s.services.includes('photos') : true));
 export function AppSwitch() {
   const [open, setOpen] = useState(false), { snap } = useNido(), r = snap?.me.role[0] || 'g';
   return <>
-    <button className="icon-btn" aria-label="Andere Nido Apps" onClick={() => setOpen(true)}><LayoutGrid size={20} /></button>
-    {open && <Sheet title="Nido" onClose={() => setOpen(false)}>
+    <button className="icon-btn" aria-label={t('Andere Nido Apps')} onClick={() => setOpen(true)}><LayoutGrid size={20} /></button>
+    {open && <Sheet title={t('Nido')} onClose={() => setOpen(false)}>
       <nav className="apps">{APPS.filter((a) => a.roles.includes(r) && runs(a.path, snap)).map((a) => <a key={a.path} href={(nido.sameOrigin ? '' : nido.base) + a.path} aria-current={location.pathname.startsWith(a.path) && a.path !== '/' ? 'page' : undefined}><a.icon size={28} strokeWidth={1.6} />{a.name}</a>)}</nav>
-      {snap && <div className="row" style={{ marginTop: 20 }}><Avatar user={snap.me} /><div className="grow"><h3 className="clip">{snap.me.name}</h3><p className="small dim clip">{snap.settings.homeName}</p></div><Button className="small" onClick={signOut}>Abmelden</Button></div>}
+      {snap && <div className="row" style={{ marginTop: 20 }}><Avatar user={snap.me} /><div className="grow"><h3 className="clip">{snap.me.name}</h3><p className="small dim clip">{snap.settings.homeName}</p></div><Button className="small" onClick={signOut}>{t('Abmelden')}</Button></div>}
     </Sheet>}
   </>;
 }
@@ -134,28 +137,28 @@ function Login() {
   const go = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setErr(''); try { await signIn(() => (code !== null ? nido.claim(code) : nido.login(name, pw))); } catch (x) { setErr((x as Error).message); } setBusy(false); };
   return (
     <main className="center"><form className="stack" style={{ width: '100%', maxWidth: 380, animation: 'up .6s var(--ease)' }} onSubmit={go}>
-      <Logo /><h1>{info?.homeName || 'Nido'}</h1><p className="dim">{note || (code !== null ? 'Gib den Code ein, der auf dem anderen Gerät steht.' : 'Schön, dass du da bist. Melde dich an.')}</p>
+      <Logo /><h1>{info?.homeName || t('Nido')}</h1><p className="dim">{note || (code !== null ? t('Gib den Code ein, der auf dem anderen Gerät steht.') : t('Schön, dass du da bist. Melde dich an.'))}</p>
       {code !== null ? <Field label="Kopplungs-Code"><input className="input num" style={{ letterSpacing: '.2em', textTransform: 'uppercase' }} autoFocus autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field> : <>
-        <Field label="Name"><input className="input" autoFocus autoComplete="username" autoCapitalize="words" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Passwort"><input className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field></>}
+        <Field label={t('Name')}><input className="input" autoFocus autoComplete="username" autoCapitalize="words" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label={t('Passwort')}><input className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field></>}
       {err && <p className="err" role="alert">{err}</p>}
-      <button className="btn primary wide" disabled={busy || (code !== null ? code.length < 8 : !name || !pw)}>{busy ? 'Einen Moment …' : 'Anmelden'}</button>
-      <button type="button" className="btn wide" onClick={() => { setErr(''); setCode(code === null ? '' : null); }}>{code === null ? 'Mit Code koppeln' : 'Mit Passwort anmelden'}</button>
+      <button className="btn primary wide" disabled={busy || (code !== null ? code.length < 8 : !name || !pw)}>{busy ? t('Einen Moment …') : t('Anmelden')}</button>
+      <button type="button" className="btn wide" onClick={() => { setErr(''); setCode(code === null ? '' : null); }}>{code === null ? t('Mit Code koppeln') : t('Mit Passwort anmelden')}</button>
     </form></main>
   );
 }
 function PickServer() {
   const [a, setA] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(true), [found, setFound] = useState<string[]>([]);
-  const search = async () => { setBusy(true); setErr(''); const f = await findServer(); setFound(f); if (!f.length) setErr('Kein Nido Server gefunden. Gib die Adresse von Hand ein.'); setBusy(false); };
+  const search = async () => { setBusy(true); setErr(''); const f = await findServer(); setFound(f); if (!f.length) setErr(t('Kein Nido Server gefunden. Gib die Adresse von Hand ein.')); setBusy(false); };
   useEffect(() => { void search(); }, []);
   const use = async (x: string) => { setErr(''); try { await pickServer(x); } catch (e) { setErr((e as Error).message); } };
   return (
     <main className="center"><form className="stack" style={{ width: '100%', maxWidth: 380 }} onSubmit={(e) => { e.preventDefault(); void use(a); }}>
-      <Logo /><h1>Dein Zuhause finden</h1>
-      {busy ? <div className="row"><Spinner /><p className="dim">Ich suche im WLAN nach deinem Nido Server …</p></div> : found.map((f) => <button type="button" key={f} className="btn primary wide" onClick={() => void use(f)}>{f.replace('http://', '')}</button>)}
-      <Field label="Adresse"><input className="input" inputMode="url" placeholder="nido.local" value={a} onChange={(e) => setA(e.target.value)} /></Field>
+      <Logo /><h1>{t('Dein Zuhause finden')}</h1>
+      {busy ? <div className="row"><Spinner /><p className="dim">{t('Ich suche im WLAN nach deinem Nido Server …')}</p></div> : found.map((f) => <button type="button" key={f} className="btn primary wide" onClick={() => void use(f)}>{f.replace('http://', '')}</button>)}
+      <Field label={t('Adresse')}><input className="input" inputMode="url" placeholder="nido.local" value={a} onChange={(e) => setA(e.target.value)} /></Field>
       {err && <p className="err" role="alert">{err}</p>}
-      <div className="row"><button className="btn grow" disabled={!a}>Verbinden</button>{!busy && <button type="button" className="btn grow" onClick={() => void search()}>Nochmal suchen</button>}</div>
+      <div className="row"><button className="btn grow" disabled={!a}>{t('Verbinden')}</button>{!busy && <button type="button" className="btn grow" onClick={() => void search()}>{t('Nochmal suchen')}</button>}</div>
     </form></main>
   );
 }
@@ -166,13 +169,13 @@ export function Gate({ children, setup, need = 'guest' }: { children: ReactNode;
   useEffect(() => { void boot(); }, []);
   let body: ReactNode;
   if (status === 'loading') body = <main className="center"><Spinner /></main>;
-  else if (status === 'offline') body = <main className="center"><Empty icon={<House size={40} />} title="Nido Server nicht erreichbar" text="Ist der Server an und bist du im WLAN? Ich versuche es weiter."><Spinner /></Empty></main>;
+  else if (status === 'offline') body = <main className="center"><Empty icon={<House size={40} />} title={t('Nido Server nicht erreichbar')} text={t('Ist der Server an und bist du im WLAN? Ich versuche es weiter.')}><Spinner /></Empty></main>;
   else if (status === 'server') body = <PickServer />;
   else if (status === 'setup') { if (setup) body = setup; else { location.href = '/admin/'; body = null; } }
   else if (status === 'login' || !snap) body = <Login />;
-  else if ((need === 'admin' && snap.me.role !== 'admin') || (need === 'member' && !['admin', 'member'].includes(snap.me.role))) body = <main className="page"><TopBar title="Nido" /><Empty icon={<House size={40} />} title="Hier hast du keinen Zugriff" text="Frag die Person, die Nido bei euch verwaltet." /></main>;
-  else body = <>{children}{!online && <div className="offline glass" role="status"><i className="spinner" />Verbinde neu …</div>}</>;
-  return <>{body}<div className="toasts" role="status">{toasts.map((t) => <div key={t.id} className={`toast glass${t.bad ? ' bad' : ''}`}>{t.text}</div>)}</div></>;
+  else if ((need === 'admin' && snap.me.role !== 'admin') || (need === 'member' && !['admin', 'member'].includes(snap.me.role))) body = <main className="page"><TopBar title={t('Nido')} /><Empty icon={<House size={40} />} title={t('Hier hast du keinen Zugriff')} text={t('Frag die Person, die Nido bei euch verwaltet.')} /></main>;
+  else body = <>{children}{!online && <div className="offline glass" role="status"><i className="spinner" />{t('Verbinde neu …')}</div>}</>;
+  return <>{body}<div className="toasts" role="status">{toasts.map((it) => <div key={it.id} className={`toast glass${it.bad ? ' bad' : ''}`}>{it.text}</div>)}</div></>;
 }
 
 export function mount(app: ReactNode) {
@@ -184,8 +187,8 @@ export function mount(app: ReactNode) {
   createRoot(document.getElementById('root')!).render(app);
 }
 
-export const size = (n: number) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++; } return `${n.toLocaleString('de-DE', { maximumFractionDigits: i > 1 && n < 100 ? 1 : 0 })} ${u[i]}`; };
-export const when = (t: number) => { const d = (Date.now() - t) / 1000; if (d < 60) return 'gerade eben'; if (d < 3600) return `vor ${Math.floor(d / 60)} Min.`; if (new Date(t).toDateString() === new Date().toDateString()) return `heute, ${new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`; return new Date(t).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+export const size = (n: number) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++; } return `${n.toLocaleString(locale, { maximumFractionDigits: i > 1 && n < 100 ? 1 : 0 })} ${u[i]}`; };
+export const when = (it: number) => { const d = (Date.now() - it) / 1000; if (d < 60) return t('gerade eben'); if (d < 3600) return t('vor {0} Min.', Math.floor(d / 60)); if (new Date(it).toDateString() === new Date().toDateString()) return `heute, ${new Date(it).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`; return new Date(it).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
 
 /** Daten vom Server laden und neu laden, wenn sich etwas ändert */
 export function useFetch<T>(path: string | null, reload?: string[]): { data: T | null; error: string; refresh: () => void } {

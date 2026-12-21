@@ -13,7 +13,7 @@ import { bad, notFound, uid } from './util.ts';
 const HOSTS = [/(^|\.)push\.apple\.com$/, /^fcm\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/, /^android\.googleapis\.com$/];
 const b64u = (b: Buffer) => b.toString('base64url');
 const hmac = (key: Buffer, data: Buffer) => createHmac('sha256', key).update(data).digest();
-interface Sub extends PushDevice { endpoint: string; p256dh: string; auth: string }
+interface Sub extends PushDevice { endpoint: string; p256dh: string; auth: string; lang?: string }
 
 /** Verschlüsselt eine Nachricht für ein Gerät (aes128gcm, RFC 8188 und 8291) */
 export function encrypt(plain: Buffer, p256dh: Buffer, auth: Buffer) {
@@ -29,6 +29,8 @@ export function encrypt(plain: Buffer, p256dh: Buffer, auth: Buffer) {
 
 export class Push {
   private db: Db; private key: KeyObject; readonly publicKey: string;
+  /** Text in die Sprache des Geräts bringen, ohne Übersetzer bleibt er deutsch */
+  tr: (lang: string | undefined, text: string) => string = (_l, text) => text;
   constructor(db: Db, dataDir: string) {
     this.db = db;
     // Eigener Schlüssel je Server, als Datei neben der Datenbank
@@ -42,7 +44,7 @@ export class Push {
   private set subs(l: Sub[]) { this.db.set('push.subs', l); }
   devices(userId: string): PushDevice[] { return this.subs.filter((s) => s.userId === userId).map(({ id, userId: u, name, at, levels }) => ({ id, userId: u, name, at, levels })); }
 
-  add(userId: string, raw: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }, name: string, levels: Notification['level'][]) {
+  add(userId: string, raw: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }, name: string, levels: Notification['level'][], lang = 'de') {
     let u: URL;
     try { u = new URL(String(raw.endpoint)); } catch { throw bad('Ungültige Push-Adresse'); }
     // Nur echte Push-Dienste. Sonst ließe sich der Server benutzen, um beliebige Adressen anzufragen.
@@ -51,7 +53,7 @@ export class Push {
     const p256dh = Buffer.from(String(raw.keys?.p256dh || ''), 'base64url'), auth = Buffer.from(String(raw.keys?.auth || ''), 'base64url');
     if (p256dh.length !== 65 || auth.length !== 16) throw bad('Die Schlüssel des Geräts fehlen');
     const old = this.subs.find((s) => s.endpoint === u.href), id = old?.id || uid();
-    this.subs = [...this.subs.filter((s) => s.endpoint !== u.href), { id, userId, name, at: Date.now(), levels, endpoint: u.href, p256dh: b64u(p256dh), auth: b64u(auth) }];
+    this.subs = [...this.subs.filter((s) => s.endpoint !== u.href), { id, userId, name, at: Date.now(), levels, lang, endpoint: u.href, p256dh: b64u(p256dh), auth: b64u(auth) }];
     return id;
   }
   update(userId: string, id: string, levels: Notification['level'][]) { const s = this.subs.find((x) => x.id === id && x.userId === userId); if (!s) throw notFound('Dieses Gerät bekommt keine Mitteilungen'); this.subs = this.subs.map((x) => (x.id === id ? { ...x, levels } : x)); }
@@ -73,13 +75,13 @@ export class Push {
   }
   /** Eine Meldung an alle Geräte, die diese Stufe hören wollen */
   async notify(n: Notification, who?: (userId: string) => boolean) {
-    const msg = { title: n.level === 'alarm' ? 'Nido: Achtung' : 'Nido', body: n.text, level: n.level, at: n.at, tag: `n${n.id}` };
-    await Promise.allSettled(this.subs.filter((s) => s.levels.includes(n.level) && (!who || who(s.userId))).map((s) => this.sendTo(s, msg, n.level === 'alarm')));
+    const msg = (s: Sub) => ({ title: this.tr(s.lang, n.level === 'alarm' ? 'Nido: Achtung' : 'Nido'), body: this.tr(s.lang, n.text), level: n.level, at: n.at, tag: `n${n.id}` });
+    await Promise.allSettled(this.subs.filter((s) => s.levels.includes(n.level) && (!who || who(s.userId))).map((s) => this.sendTo(s, msg(s), n.level === 'alarm')));
   }
   async test(userId: string, id: string) {
     const s = this.subs.find((x) => x.id === id && x.userId === userId);
     if (!s) throw notFound('Dieses Gerät bekommt keine Mitteilungen');
-    const code = await this.sendTo(s, { title: 'Nido', body: 'So sehen Mitteilungen von Nido aus.', level: 'info', at: Date.now(), tag: 'test' }).catch(() => 0);
+    const code = await this.sendTo(s, { title: 'Nido', body: this.tr(s.lang, 'So sehen Mitteilungen von Nido aus.'), level: 'info', at: Date.now(), tag: 'test' }).catch(() => 0);
     if (code < 200 || code >= 300) throw bad(code === 0 ? 'Der Push-Dienst ist nicht erreichbar' : `Der Push-Dienst lehnt ab (${code})`);
   }
 }

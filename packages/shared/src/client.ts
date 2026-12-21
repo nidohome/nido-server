@@ -19,6 +19,8 @@ export class NidoClient {
   base = '';
   token = '';
   online = false;
+  /** Sprache dieses Geräts, der Server antwortet dann mit Fehlern in dieser Sprache */
+  lang = '';
   private ws: WebSocket | null = null;
   private listeners = new Set<Listener>();
   private stateListeners = new Set<(online: boolean) => void>();
@@ -44,7 +46,7 @@ export class NidoClient {
   }
 
   private headers(extra?: Record<string, string>): Record<string, string> {
-    const h: Record<string, string> = { 'X-Nido': '1', ...extra };
+    const h: Record<string, string> = { 'X-Nido': '1', ...(this.lang ? { 'X-Nido-Lang': this.lang } : {}), ...extra };
     if (!this.sameOrigin && this.token) h.Authorization = `Bearer ${this.token}`;
     return h;
   }

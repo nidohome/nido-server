@@ -29,6 +29,7 @@ COPY --from=prod /nido/node_modules node_modules
 COPY package.json ./
 COPY packages/shared packages/shared
 COPY server server
+COPY lang lang
 # Repo nido-plugins, kommt als zweiter Build-Kontext dazu (siehe deploy/docker-compose.yml)
 COPY --from=plugins . plugins
 # Repo nido-themes, ebenfalls als zweiter Build-Kontext

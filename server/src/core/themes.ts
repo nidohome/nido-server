@@ -43,9 +43,13 @@ export function checkManifest(raw: unknown): ThemeManifest {
   if (!ID.test(id)) throw bad('Die Kennung darf nur Kleinbuchstaben, Ziffern und Bindestriche enthalten');
   const colors = m.colors && typeof m.colors === 'object' ? Object.fromEntries(Object.entries(m.colors as Record<string, unknown>).filter(([k, v]) => ['bg', 'text', 'accent', 'card'].includes(k) && typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v))) : {};
   const css = m.css === undefined ? 'theme.css' : str(m.css, 'CSS-Datei', 80);
+  // Name und Beschreibung in anderen Sprachen: { "en": { "name": "…", "description": "…" } }
+  const tx = m.i18n && typeof m.i18n === 'object' && !Array.isArray(m.i18n) ? Object.entries(m.i18n as Record<string, unknown>).filter(([l, v]) => /^[a-z]{2}$/.test(l) && v && typeof v === 'object').slice(0, 20)
+    .map(([l, v]) => { const x = v as Record<string, unknown>; return [l, { ...(typeof x.name === 'string' ? { name: x.name.slice(0, 60) } : {}), ...(typeof x.description === 'string' ? { description: x.description.slice(0, 300) } : {}) }] as const; }) : [];
+  const i18n = tx.length ? Object.fromEntries(tx) : undefined;
   if (extname(css) !== '.css' || !NAME.test(css)) throw bad('Die CSS-Datei muss auf .css enden');
   return { id, name: str(m.name, 'Name', 60), version: str(m.version ?? '1.0.0', 'Version', 20), author: str(m.author ?? 'Unbekannt', 'Autor', 60), description: m.description === undefined ? '' : str(m.description, 'Beschreibung', 300, 0),
-    appearance: oneOf(m.appearance ?? 'dark', ['dark', 'light'] as const, 'Hell oder dunkel'), colors, css, ...(m.preview !== undefined ? { preview: str(m.preview, 'Vorschaubild', 80) } : {}) };
+    appearance: oneOf(m.appearance ?? 'dark', ['dark', 'light'] as const, 'Hell oder dunkel'), colors, css, ...(m.preview !== undefined ? { preview: str(m.preview, 'Vorschaubild', 80) } : {}), ...(i18n ? { i18n } : {}) };
 }
 /** Prüft ein ganzes Theme: Namen, Dateiarten, Größen, CSS */
 export function checkPackage(raw: unknown): { manifest: ThemeManifest; files: Map<string, Buffer> } {

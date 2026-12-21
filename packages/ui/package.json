@@ -8,7 +8,10 @@
     "./store": "./src/store.ts",
     "./push": "./src/push.tsx",
     "./styles.css": "./src/styles.css",
-    "./vite": "./vite.mjs"
+    "./vite": "./vite.mjs",
+    "./lang": "./src/lang.ts",
+    "./lang/en.json": "./lang/en.json",
+    "./language": "./src/language.tsx"
   },
   "dependencies": {
     "@nido/shared": "*",

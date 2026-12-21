@@ -62,6 +62,8 @@ export class Plugins {
 
   startAll() { for (const id of this.entries.keys()) if (this.saved(id).enabled) this.start(id); }
   has(id: string) { return this.entries.has(id); }
+  /** Ordner aller Erweiterungen, für ihre Sprachdateien */
+  dirs() { return [...this.entries.values()].map((e) => e.dir); }
   running(id: string) { return Boolean(this.entries.get(id)?.run?.ready); }
 
   list(): PluginInfo[] {
