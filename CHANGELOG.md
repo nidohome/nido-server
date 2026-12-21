@@ -22,6 +22,8 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 - Simulatormodus: Der Schalter *Beispielgeräte zeigen* zeigt ein Synology DS923+ mit freiem Schacht, ein UGREEN mitten in der
   Wiederherstellung und einen Homeserver mit ZFS. Die Beispiele sind nachgebaute Systemdateien und laufen durch denselben Code wie
   echte Geräte (`server/src/storage/hardware-demo.ts`).
+- Jedes Gerät hat eine eigene Zeile. Die Schächte stehen nebeneinander wie an der Front, M.2 und USB als eigene Gruppe dahinter.
+  Vorher standen die Karten zu zweit nebeneinander, und der vierte Schacht rutschte in eine neue Zeile (`admin/src/admin.css`).
 - Tests mit nachgebauten Ausgaben von Synology, QNAP, ZFS und Btrfs, dazu Koppeln zwischen zwei Servern (`server/test/hardware.test.ts`).
 
 ## 2026-12-20 · Foto-Backup verschlüsseln

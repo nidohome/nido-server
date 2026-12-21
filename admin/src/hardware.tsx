@@ -42,8 +42,10 @@ function DeviceCard({ x, onPair }: { x: FleetDevice; onPair: (address: string) =
     {!x.online && x.error && <p className="small dim">{x.error}{x.seenAt ? `. Zuletzt gesehen ${when(x.seenAt)}.` : ''}</p>}
     {h && !h.supported && <p className="small dim">Platten und RAID liest Nido unter Linux aus: auf dem NAS, im Docker-Container oder mit Nido OS. Dieses Gerät läuft mit einem anderen System, darum siehst du hier nur die Ordner.</p>}
     {h && h.supported && <>
-      {(bays.length > 0 || extra.length > 0) && <div className="slots">{bays.map((d, i) => <Slot key={i} d={d} label={`Schacht ${i + 1}`} />)}{extra.map((d) => <Slot key={d.id} d={d} label={d.slot} />)}</div>}
-      {(m2.length > 0 || usb.length > 0) && <div className="slots">{m2.map((d, i) => <Slot key={i} d={d} label={`M.2 ${i + 1}`} />)}{usb.map((d) => <Slot key={d.id} d={d} label="USB" />)}</div>}
+      {bays.length + extra.length + m2.length + usb.length > 0 && <div className="slots">
+        {(bays.length > 0 || extra.length > 0) && <div className="slot-group">{bays.map((d, i) => <Slot key={i} d={d} label={`Schacht ${i + 1}`} />)}{extra.map((d) => <Slot key={d.id} d={d} label={d.slot} />)}</div>}
+        {(m2.length > 0 || usb.length > 0) && <div className="slot-group">{m2.map((d, i) => <Slot key={i} d={d} label={`M.2 ${i + 1}`} />)}{usb.map((d) => <Slot key={d.id} d={d} label="USB" />)}</div>}
+      </div>}
       <p className="small faint">{h.bays === 0 ? 'Keine Schächte erkannt.' : `${h.bays} ${h.bays === 1 ? 'Schacht' : 'Schächte'}${h.baysKnown ? '' : ', gezählt'}`}{h.bays > 0 && `, ${bays.filter((d) => !d).length} frei`}{!h.baysKnown && x.via === 'self' && <> · <button className="link" style={{ color: 'var(--accent)' }} onClick={() => setEdit(true)}>Anzahl eintragen</button></>}</p>
       {h.pools.length ? <div className="list">{h.pools.map((p) => <Pool key={p.id} p={p} disks={h.disks} />)}</div> : <p className="small dim">Kein Speicherverbund gefunden.</p>}
     </>}
