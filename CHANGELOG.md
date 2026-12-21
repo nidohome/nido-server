@@ -4,6 +4,27 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-21 · Updates per Knopfdruck und Push-Mitteilungen
+
+- Nido schaut zweimal am Tag bei GitHub nach einer neuen Version und meldet sie einmal. In den Einstellungen der Verwaltung steht, was
+  neu ist, dazu „Jetzt installieren“ und auf Wunsch „Nachts von selbst installieren“ (`server/src/core/updates.ts`, `admin/src/updates.tsx`).
+- Vor jedem Update legt Nido eine Sicherung an. Nach dem Neustart kommt die Meldung „Nido ist jetzt auf Version …“, sonst eine Warnung,
+  dass es nicht geklappt hat. Daten, Fotos und Einstellungen bleiben, wo sie sind.
+- Docker: In `deploy/docker-compose.yml` läuft jetzt ein Update-Helfer (Watchtower, gepflegter Ableger nickfedor/watchtower, weil das
+  Original mit Docker 29 nicht mehr geht). Er erneuert nur den Nido-Container und nur, wenn Nido darum bittet. Er lauscht nur auf
+  127.0.0.1 und verlangt einen Schlüssel. Das Image kommt jetzt aus `ghcr.io/nidohome/nido-server`.
+- Aus dem Quellcode: Nido checkt die neue Version aus, baut sie und startet mit Code 75 neu. Der Windows-Starter startet dann von selbst
+  wieder (`deploy/Nido Server starten.cmd`). Wurden Dateien im Ordner geändert, bricht das Update ab, statt etwas zu überschreiben.
+- Push-Mitteilungen auch bei geschlossenem Nido, nach dem Standard Web Push: direkt vom eigenen Server an den Push-Dienst des Browsers,
+  ohne Vermittler von uns und ohne Konto. Der Inhalt ist verschlüsselt (RFC 8291), der Server weist sich mit eigenem Schlüssel aus
+  (VAPID), umgesetzt ohne zusätzliche Pakete (`server/src/core/push.ts`).
+- Je Gerät wählbar: Alarm, Wichtig, Alles andere. Probe senden, Gerät entfernen. Abgemeldete Geräte vergisst Nido von selbst. Angenommen
+  werden nur echte Push-Dienste (Apple, Google, Mozilla, Microsoft), damit der Server nicht beliebige Adressen anfragt.
+- In der Verwaltung und im Dashboard unter Einstellungen (`packages/ui/src/push.tsx`). Wo es kein Push gibt, etwa in der Desktop-App,
+  meldet sich Nido als Systemmitteilung, solange es läuft.
+- Tests mit nachgebautem GitHub, Update-Helfer und Push-Dienst. Der Test entschlüsselt die Mitteilung wie ein Browser und prüft die
+  Unterschrift (`server/test/updates.test.ts`).
+
 ## 2026-12-21 · Themes: Aussehen frei gestalten
 
 - Neue Seite *Aussehen* in der Verwaltung. Themes ändern Verwaltung, Dashboard, Photos, Files, Media und die Gästeseiten. Der Admin

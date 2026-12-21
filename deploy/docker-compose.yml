@@ -7,7 +7,7 @@ name: nido
 
 services:
   server:
-    image: nido/server:latest
+    image: ghcr.io/nidohome/nido-server:latest
     # Zum Selberbauen muss nido-plugins neben nido-server liegen
     build:
       context: ..
@@ -25,6 +25,12 @@ services:
     environment:
       TZ: ${TZ:-Europe/Berlin}
       NIDO_PORT: ${NIDO_PORT:-8080}
+      # Updates per Knopfdruck in der Verwaltung: Nido bittet den Helfer unten, das neue Image zu holen und neu zu starten
+      NIDO_UPDATER_URL: http://127.0.0.1:${NIDO_UPDATER_PORT:-8099}/v1/update
+      NIDO_UPDATER_TOKEN: ${NIDO_UPDATE_TOKEN:-nido-update}
+    labels:
+      # Nur dieser Container wird vom Update-Helfer erneuert, Matter und alles andere auf dem NAS nicht
+      com.centurylinklabs.watchtower.enable: "true"
     volumes:
       - ./data:/data
       # Hier liegen Fotos, Dateien und Filme. In der Verwaltung als Speicherort „/storage“ eintragen.
@@ -33,6 +39,20 @@ services:
       # - /pfad/zur/zweiten/platte:/backup
       # Nur für die Erweiterung Bluetooth (Hue-Lampen ohne Bridge): Der Rechner braucht Bluetooth und BlueZ. Das # entfernen.
       # - /run/dbus:/run/dbus:ro
+
+  # Update-Helfer (Watchtower). Lädt neue Nido-Versionen nur, wenn Nido darum bittet: per Knopf oder nachts, wenn eingeschaltet.
+  # Er braucht Zugriff auf Docker, darum lauscht er nur auf diesem Gerät (127.0.0.1) und verlangt einen Schlüssel.
+  updater:
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    command: --http-api-update --label-enable --cleanup
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      WATCHTOWER_HTTP_API_TOKEN: ${NIDO_UPDATE_TOKEN:-nido-update}
+    ports:
+      - 127.0.0.1:${NIDO_UPDATER_PORT:-8099}:8080
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
 
   matter:
     image: ghcr.io/matter-js/matterjs-server:stable

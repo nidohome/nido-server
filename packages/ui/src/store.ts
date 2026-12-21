@@ -3,6 +3,7 @@ import type { DeviceCommand, DeviceState, HomeInfo, NidoDevice, ServerEvent, Sna
 import { NidoError, nido } from '@nido/shared/client';
 import { kelvinToHex } from '@nido/shared/color';
 import { applyTheme } from './theme';
+import { showLocal } from './push';
 
 export type Status = 'loading' | 'server' | 'setup' | 'login' | 'ready' | 'offline';
 export interface Toast { id: number; text: string; bad: boolean }
@@ -73,7 +74,7 @@ nido.on((ev) => {
     const has = raw.devices.some((d) => d.id === ev.data.id);
     raw = { ...raw, devices: has ? raw.devices.map((d): NidoDevice => (d.id === ev.data.id ? ev.data : d)) : [...raw.devices, ev.data] }; render();
   } else if (ev.type === 'device-removed' && raw) { raw = { ...raw, devices: raw.devices.filter((d) => d.id !== ev.id) }; render(); }
-  else if (ev.type === 'notification' && raw) { raw = { ...raw, notifications: [ev.data, ...raw.notifications] }; render(); toast(ev.data.text, ev.data.level !== 'info'); }
+  else if (ev.type === 'notification' && raw) { raw = { ...raw, notifications: [ev.data, ...raw.notifications] }; render(); toast(ev.data.text, ev.data.level !== 'info'); showLocal(ev.data); }
   else if (ev.type === 'bye') { raw = null; set({ status: 'login', snap: null, note: ev.reason }); }
   extra.forEach((f) => f(ev));
 });

@@ -22,17 +22,19 @@ import type { PhotoLinks } from '../storage/links.ts';
 import { type Storage, sendFile, sendStatic } from '../storage/storage.ts';
 import type { Fleet, Machine } from '../storage/fleet.ts';
 import type { Themes } from '../core/themes.ts';
+import type { Updates } from '../core/updates.ts';
+import { ICON, type Push, SERVICE_WORKER } from '../core/push.ts';
 import { readFile } from 'node:fs/promises';
 import { HttpError, bad, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; updates: Updates; push: Push; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
-  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes } = s, { auth, plugins } = hub;
+  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push } = s, { auth, plugins } = hub;
 
   const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
     const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
@@ -149,6 +151,26 @@ export function routes(r: Router, s: Services) {
     auth.deleteUser(id); await connect.removeUser(id);
     hub.audit(c.who, 'Benutzer', `„${u?.name}“ gelöscht`); hub.emit({ type: 'changed', what: 'users' });
   });
+
+  // ---- Updates ----
+  r.add('admin', 'GET /api/update', () => updates.status());
+  r.add('admin', 'POST /api/update/check', () => updates.check());
+  r.add('admin', 'POST /api/update/install', (c) => { const s = updates.install(); hub.audit(c.who, 'Update', `auf ${s.latest?.version} gestartet`); return s; });
+  r.add('admin', 'PATCH /api/update', async (c) => {
+    const b = obj(await c.json());
+    updates.configure({ ...(b.check !== undefined ? { check: bool(b.check, 'Prüfen') } : {}), ...(b.auto !== undefined ? { auto: bool(b.auto, 'Automatisch') } : {}), ...(b.hour !== undefined ? { hour: num(b.hour, 'Uhrzeit', 0, 23) } : {}) });
+    hub.audit(c.who, 'Update', 'Einstellungen geändert'); return updates.status();
+  });
+
+  // ---- Push-Mitteilungen ----
+  const levels = (v: unknown) => strList(v ?? ['warn', 'alarm'], 'Stufen').map((x) => oneOf(x, ['info', 'warn', 'alarm'] as const, 'Stufe'));
+  r.add('open', 'GET /api/push/sw.js', (c) => { c.res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' }); c.res.end(SERVICE_WORKER); });
+  r.add('open', 'GET /api/push/icon.svg', (c) => { c.res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' }); c.res.end(ICON); });
+  r.add('member', 'GET /api/push', (c) => ({ key: push.publicKey, devices: push.devices(c.who.user.id) }));
+  r.add('member', 'POST /api/push', async (c) => { const b = obj(await c.json()); return { id: push.add(c.who.user.id, obj(b.subscription) as never, str(b.name ?? 'Gerät', 'Name', 60), levels(b.levels)) }; });
+  r.add('member', 'PATCH /api/push/:id', async (c) => { push.update(c.who.user.id, c.params[0], levels(obj(await c.json()).levels)); });
+  r.add('member', 'DELETE /api/push/:id', (c) => { push.remove(c.who.user.id, c.params[0]); });
+  r.add('member', 'POST /api/push/:id/test', (c) => push.test(c.who.user.id, c.params[0]));
 
   // ---- Themes: Aussehen aller Nido-Oberflächen ----
   r.add('any', 'GET /api/themes', () => themes.all());

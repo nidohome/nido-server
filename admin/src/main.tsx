@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Archive, Boxes, Check, ChevronLeft, ChevronRight, CircleDashed, Download, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Palette, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
 import type { PhotoBackup, DirectState, TailnetState, AuditEntry, NidoDevice, Room, StorageSource } from '@nido/shared';
-import { Button, Confirm, Empty, Field, FolderPick, Gate, Logo, Sheet, Toggle, TopBar, attempt, mount, nido, size, toast, useFetch, useNido, when } from '@nido/ui';
+import { Button, Confirm, Empty, Field, FolderPick, Gate, Logo, PushCard, Sheet, Toggle, TopBar, attempt, mount, nido, size, toast, useFetch, useNido, when } from '@nido/ui';
 import { Automations } from './automations';
 import { LinkPage } from './link';
 import { DirectCard } from './direct';
@@ -13,6 +13,7 @@ import { Plugins } from './plugins';
 import { Discover, PlacePicker, Setup, typeName } from './setup';
 import { Fleet } from './hardware';
 import { ThemesPage } from './themes';
+import { UpdateCard } from './updates';
 import './admin.css';
 
 type Page = 'start' | 'devices' | 'people' | 'automations' | 'plugins' | 'storage' | 'connect' | 'backups' | 'log' | 'settings' | 'link' | 'themes';
@@ -118,7 +119,7 @@ function Log() {
 
 function SettingsPage() {
   const { snap, info } = useNido(), s = snap!.settings, [name, setName] = useState(s.homeName), [url, setUrl] = useState(s.storeUrl);
-  return <div className="stack"><div className="card stack"><Field label="Name des Zuhauses"><input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></Field><Button disabled={!name.trim() || name === s.homeName} onClick={() => attempt(() => nido.patch('/api/settings', { homeName: name }), 'Gespeichert')}>Speichern</Button></div>
+  return <div className="stack"><UpdateCard /><PushCard /><div className="card stack"><Field label="Name des Zuhauses"><input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></Field><Button disabled={!name.trim() || name === s.homeName} onClick={() => attempt(() => nido.patch('/api/settings', { homeName: name }), 'Gespeichert')}>Speichern</Button></div>
     {snap!.modules.includes('home') && <><div className="card"><PlacePicker value={s.city} onPick={(p) => void attempt(() => nido.patch('/api/settings', p), `Ort ist jetzt ${p.city}`)} /></div>
     <div className="card stack"><Field label="Adresse des Plugin-Stores" hint="Nur nötig, wenn du einen eigenen Store betreibst"><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} /></Field><Button disabled={url === s.storeUrl} onClick={() => attempt(() => nido.patch('/api/settings', { storeUrl: url }), 'Gespeichert')}>Speichern</Button></div></>}
     <p className="small faint"><Boxes size={13} style={{ verticalAlign: -2 }} /> Nido Server {info?.version}. Nido sendet keine Nutzungsdaten.</p></div>;

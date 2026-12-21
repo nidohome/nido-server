@@ -140,6 +140,33 @@ export interface NidoSession {
 export interface AuditEntry { id: number; at: number; userName: string; action: string; detail: string; remote: boolean }
 export interface Notification { id: number; at: number; level: 'info' | 'warn' | 'alarm'; text: string }
 
+/** Ein Gerät, das Push-Mitteilungen bekommt */
+export interface PushDevice { id: string; userId: string; name: string; at: number; levels: Array<Notification['level']> }
+
+export interface UpdateConfig {
+  /** Zweimal am Tag bei GitHub nach einer neuen Version fragen */
+  check: boolean;
+  /** Neue Versionen nachts von selbst installieren */
+  auto: boolean;
+  /** Um wie viel Uhr */
+  hour: number;
+}
+export interface UpdateState {
+  current: string;
+  latest: { version: string; name: string; notes: string; url: string; at: number } | null;
+  available: boolean;
+  checkedAt: number;
+  error: string;
+  config: UpdateConfig;
+  /** Läuft gerade ein Update, steht hier der Schritt */
+  job: { step: string; to: string } | null;
+  /** docker = mit Update-Helfer, git = aus dem Quellcode, manual = selbst ersetzen */
+  how: 'docker' | 'git' | 'manual';
+  canInstall: boolean;
+  /** Warum es nicht per Knopfdruck geht */
+  reason: string;
+}
+
 export interface PluginManifest {
   id: string;
   name: string;
@@ -443,7 +470,7 @@ export type ServerEvent =
   | { type: 'snapshot'; data: Snapshot }
   | { type: 'device'; data: NidoDevice }
   | { type: 'device-removed'; id: string }
-  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' | 'backup' | 'hardware' }
+  | { type: 'changed'; what: 'rooms' | 'scenes' | 'automations' | 'users' | 'settings' | 'plugins' | 'photos' | 'albums' | 'storage' | 'backup' | 'hardware' | 'update' }
   | { type: 'notification'; data: Notification }
   | { type: 'result'; id: string; ok: boolean; error?: string; needsPin?: boolean }
   | { type: 'photo-progress'; done: number; total: number }

@@ -89,6 +89,12 @@ Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fot
 - Ist die Platte nicht da, schreibt Nido nichts und versucht es jede Stunde wieder.
 - Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts, bis jemand entscheidet.
 
+## Updates und Mitteilungen
+
+In der Verwaltung unter *Einstellungen*. Nido fragt zweimal am Tag bei GitHub nach einer neuen Version (abschaltbar) und installiert sie per Knopf oder nachts. Im Docker-Container übernimmt das der Update-Helfer aus `deploy/docker-compose.yml`, aus dem Quellcode `git` und `npm`. Vor jedem Update legt Nido eine Sicherung an.
+
+Push-Mitteilungen laufen über Web Push direkt vom Server zum Push-Dienst des Browsers, verschlüsselt und ohne Vermittler. Das braucht eine sichere Verbindung: `localhost`, Tailscale oder ein anderes gültiges Zertifikat. Auf dem iPhone geht es mit Nido als Web-App auf dem Home-Bildschirm.
+
 ## Themes
 
 In der Verwaltung unter *Aussehen*. Ein Theme ist CSS mit Bildern und Schriften und darf das Aussehen aller Oberflächen frei ändern. JavaScript und Dateien aus dem Internet sind nicht erlaubt. Mitgeliefert werden die Themes aus dem Repo nido-themes, dort steht auch, wie man eigene baut. Eigene liegen im Datenordner unter `themes/`.
