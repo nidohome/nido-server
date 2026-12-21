@@ -25,6 +25,7 @@ import { Photos } from './storage/photos.ts';
 import { Storage } from './storage/storage.ts';
 import { Direct } from './network/direct.ts';
 import { Fleet, Machine } from './storage/fleet.ts';
+import { Themes } from './core/themes.ts';
 import { Tailnet } from './network/tailnet.ts';
 import { Takeout } from './storage/takeout.ts';
 import { errText, uid } from './core/util.ts';
@@ -50,7 +51,7 @@ export async function startNido(over: Partial<Config> = {}) {
   const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub), mirror = cfg.storage ? new Mirror(cfg, db, hub, storage, photos) : null, takeout = new Takeout(db, hub, storage, photos), tailnet = new Tailnet(cfg, db, hub), direct = new Direct(cfg, db);
   // Platten und RAID dieses Geräts. Läuft eine Wiederherstellung, warten Fotosuche und Foto-Backup.
   const machine = new Machine(db, hub, storage, () => (['nido', 'nido-speicher'].includes(cfg.host) ? (cfg.home ? 'Nido Server' : 'Nido Speicher') : cfg.host), () => (mirror?.config.choice === 'on' && mirror.config.path ? [{ name: 'Foto-Backup', path: mirror.config.path }] : []));
-  const fleet = new Fleet(cfg, db, hub, link, machine), paused = photos.paused;
+  const fleet = new Fleet(cfg, db, hub, link, machine), paused = photos.paused, themes = new Themes(cfg.themesDir, cfg.dataDir);
   photos.paused = () => paused() || machine.busy();
   if (mirror) mirror.busy = () => machine.busy();
   // Der Server bringt nur die Verwaltung mit. Die anderen Web-Apps gibt es nur, wenn NIDO_WEB auf sie zeigt.
@@ -69,7 +70,7 @@ export async function startNido(over: Partial<Config> = {}) {
   // Docker und Nido OS starten den Dienst nach dem Beenden von selbst neu
   const restart = () => { void stop().then(() => process.exit(0)); };
   const links = new PhotoLinks(db, auth, photos), funnel = new Funnel(db, tailnet);
-  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, restart });
+  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, restart });
 
   const http = createServer((q, s) => void router.handle(q, s));
   // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten

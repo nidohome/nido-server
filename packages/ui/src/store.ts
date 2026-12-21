@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { DeviceCommand, DeviceState, HomeInfo, NidoDevice, ServerEvent, Snapshot } from '@nido/shared';
 import { NidoError, nido } from '@nido/shared/client';
 import { kelvinToHex } from '@nido/shared/color';
+import { applyTheme } from './theme';
 
 export type Status = 'loading' | 'server' | 'setup' | 'login' | 'ready' | 'offline';
 export interface Toast { id: number; text: string; bad: boolean }
@@ -84,7 +85,7 @@ export async function boot() {
   if (pair) history.replaceState(null, '', location.pathname + location.search);
   if (isNative() && !nido.base) { set({ status: 'server' }); return; }
   try {
-    const info = await nido.info(); set({ info });
+    const info = await nido.info(); set({ info }); applyTheme(info.theme);
     if (!info.setupDone) { set({ status: 'setup' }); return; }
     if (pair) { try { await nido.claim(pair); } catch (e) { set({ status: 'login', note: (e as Error).message }); return; } }
     raw = await nido.get<Snapshot>('/api/snapshot'); await nido.ensureMediaKey(); render(); set({ status: 'ready' }); nido.connect();

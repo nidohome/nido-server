@@ -8,6 +8,8 @@ export interface Config {
   dataDir: string; port: number; httpsPort: number; /** Eingang von Nido Connect */ directPort: number; root: string; wgPort: number; mdns: boolean; demo: boolean;
   /** Mitgelieferte Plugins (Repo nido-plugins). Im Docker-Image liegen sie unter plugins/. */
   pluginsDir: string;
+  /** Mitgelieferte Themes (Repo nido-themes). Im Docker-Image liegen sie unter themes/. */
+  themesDir: string;
   /** Optional: fertig gebaute Web-Apps (Repo nido-app-desktop, „npm run web“). Leer = der Server liefert nur die Verwaltung aus. */
   webDir: string;
   /** Nido Home: Geräte, Räume, Abläufe. Braucht kein NAS. */
@@ -21,12 +23,13 @@ export interface Config {
 }
 export function loadConfig(over: Partial<Config> = {}): Config {
   const root = resolve(import.meta.dirname, '../../..');
-  const only = env.NIDO_ONLY || '', plugins = join(root, 'plugins');
+  const only = env.NIDO_ONLY || '', plugins = join(root, 'plugins'), themes = join(root, 'themes');
   if (!['', 'home', 'speicher'].includes(only)) throw new Error('NIDO_ONLY kann „home“ oder „speicher“ sein');
   const c: Config = {
     root,
     // Beim Entwickeln liegt nido-plugins neben nido-server
     pluginsDir: from(env.NIDO_PLUGINS || (existsSync(plugins) ? plugins : join(root, '../nido-plugins'))),
+    themesDir: from(env.NIDO_THEMES || (existsSync(themes) ? themes : join(root, '../nido-themes'))),
     webDir: env.NIDO_WEB ? from(env.NIDO_WEB) : '',
     dataDir: from(env.NIDO_DATA || join(root, 'data')),
     port: Number(env.NIDO_PORT || 8080),

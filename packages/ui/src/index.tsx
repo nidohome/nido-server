@@ -7,8 +7,10 @@ import type { Snapshot, NidoUser } from '@nido/shared';
 import { nido } from '@nido/shared/client';
 import './styles.css';
 import { boot, findServer, signIn, signOut, useNido, pickServer } from './store';
+import { applyTheme, markApp } from './theme';
 
 export * from './store';
+export * from './theme';
 export { nido } from '@nido/shared/client';
 
 export { FolderPick } from './folder-pick';
@@ -177,6 +179,7 @@ export function mount(app: ReactNode) {
   // Der Hintergrund folgt der Tageszeit
   if (h >= 8 && h < 17) { s.setProperty('--sky-a', 'rgba(120,176,230,.26)'); s.setProperty('--sky-b', 'rgba(255,190,120,.16)'); }
   else if (h >= 22 || h < 5) { s.setProperty('--sky-a', 'rgba(84,78,170,.26)'); s.setProperty('--sky-b', 'rgba(255,140,90,.1)'); }
+  markApp(); applyTheme();
   createRoot(document.getElementById('root')!).render(app);
 }
 

@@ -4,6 +4,22 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-21 · Themes: Aussehen frei gestalten
+
+- Neue Seite *Aussehen* in der Verwaltung. Themes ändern Verwaltung, Dashboard, Photos, Files, Media und die Gästeseiten. Der Admin
+  wählt eins für alle, jedes Gerät darf zusätzlich ein eigenes nehmen (`admin/src/themes.tsx`, `packages/ui/src/theme.ts`).
+- Ein Theme ist ein Ordner mit `manifest.json`, einer CSS-Datei und beliebig vielen Bildern und Schriften. Erlaubt ist alles, was CSS
+  kann, auch eigene Schriften, Hintergrundbilder und Animationen. Jede App hat ein Kennzeichen (`html[data-app="photos"]`), damit sich
+  jede einzeln gestalten lässt.
+- Warum so streng beim Rest: Ein fremdes Theme läuft in derselben Seite, mit der man Türen öffnet. Darum kein JavaScript, kein
+  `@import`, keine Dateien aus dem Internet, SVG ohne Code. Der Server prüft das beim Installieren und beim Start
+  (`server/src/core/themes.ts`).
+- Themes lassen sich direkt in der Verwaltung bauen: Farbwähler, freies CSS, eigene Bilder und Schriften, Vorschau auf der Seite.
+  Mitgelieferte dienen als Vorlage. Jedes Theme lässt sich als `.nido-theme`-Datei weitergeben und so auch installieren.
+- Mitgelieferte Themes kommen aus dem neuen Repo nido-themes (Tageslicht, Ozean, Terminal). Im Docker-Image liegen sie unter
+  `themes/` (`Dockerfile`, `deploy/docker-compose.yml`, `server/src/core/config.ts`).
+- Tests für die Prüfung und für Installieren, Wählen, Weitergeben und Entfernen (`server/test/themes.test.ts`).
+
 ## 2026-12-21 · Bluetooth für Erweiterungen, Fehlermeldungen von Erweiterungen
 
 - Erweiterungen mit dem Recht „bluetooth“ bekommen die Adresse des Systembusses mit, über den Linux Bluetooth anbietet. Grund: Die neue

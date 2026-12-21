@@ -27,3 +27,8 @@ pre { white-space: pre-wrap; word-break: break-all; background: rgba(0, 0, 0, 0.
 .slot b { font-size: 17px; font-weight: 500; } .bar.fill i { background: rgba(255, 255, 255, 0.38); } .slot.ok { box-shadow: inset 3px 0 0 var(--mint); } .slot.warm { box-shadow: inset 3px 0 0 var(--accent); } .slot.bad { box-shadow: inset 3px 0 0 #ff6b6b; }
 .slot.empty { background: transparent; box-shadow: none; border: 1.5px dashed var(--line); justify-content: center; min-height: 82px; }
 @media (max-width: 860px) { .slot-group .slot { width: calc(50% - 4px); } .slot-group, .slots { width: 100%; } }
+
+.swatch { display: block; width: 100%; height: 110px; border-radius: 14px; object-fit: cover; padding: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.swatch > div { height: 100%; border-radius: 10px; display: flex; align-items: flex-end; justify-content: space-between; padding: 10px 12px; } .swatch i { width: 26px; height: 26px; border-radius: 50%; display: block; }
+.colorpick { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--card); } .colorpick input { width: 30px; height: 30px; border: 0; padding: 0; background: none; border-radius: 50%; cursor: pointer; }
+textarea.code { font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; tab-size: 2; }

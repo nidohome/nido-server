@@ -388,10 +388,31 @@ export interface HomeInfo {
   /** 0 = kein HTTPS */
   httpsPort: number;
   demo: boolean;
+  /** Theme für alle, mit Version, damit Browser eine neue Fassung laden */
+  theme?: { id: string; version: string; css: string; appearance: 'dark' | 'light' } | null;
 }
+
+/** Ein Theme: CSS, Bilder und Schriften. JavaScript und Verweise ins Internet sind nicht erlaubt. */
+export interface ThemeManifest {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  appearance: 'dark' | 'light';
+  /** Hauptfarben für Vorschau und für Apps, die kein CSS nutzen */
+  colors: Partial<Record<'bg' | 'text' | 'accent' | 'card', string>>;
+  /** Name der CSS-Datei im Theme */
+  css: string;
+  /** Vorschaubild im Theme, optional */
+  preview?: string;
+}
+export interface ThemeInfo extends ThemeManifest { builtin: boolean; size: number }
 
 export interface HomeSettings {
   homeName: string;
+  /** Theme für alle, '' = das normale Nido-Aussehen */
+  theme: string;
   city: string;
   lat: number;
   lon: number;

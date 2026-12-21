@@ -13,6 +13,7 @@ services:
       context: ..
       additional_contexts:
         plugins: ../../nido-plugins
+        themes: ../../nido-themes
     restart: unless-stopped
     network_mode: host
     cap_drop: [ALL]

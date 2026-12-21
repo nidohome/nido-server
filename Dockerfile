@@ -31,6 +31,8 @@ COPY packages/shared packages/shared
 COPY server server
 # Repo nido-plugins, kommt als zweiter Build-Kontext dazu (siehe deploy/docker-compose.yml)
 COPY --from=plugins . plugins
+# Repo nido-themes, ebenfalls als zweiter Build-Kontext
+COPY --from=themes . themes
 COPY --from=web /nido/admin/dist admin/dist
 VOLUME /data
 EXPOSE 8080 8443 8444 51820/udp

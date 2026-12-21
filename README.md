@@ -66,6 +66,7 @@ Die Oberflächen von Photos, Files und Media liegen nicht hier, sondern in den A
 | `NIDO_PORT`, `NIDO_HTTPS_PORT` | Ports, sonst 8080 und 8443 |
 | `NIDO_DATA` | Ordner für Datenbank und Einstellungen |
 | `NIDO_PLUGINS` | Ordner mit den mitgelieferten Plugins |
+| `NIDO_THEMES` | Ordner mit den mitgelieferten Themes |
 | `NIDO_WEB` | Ordner mit gebauten Web-Apps aus nido-app-desktop. Ohne ihn liefert der Server nur die Verwaltung aus |
 
 ## Entwickeln
@@ -87,6 +88,10 @@ Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fot
 - Den Schlüssel merkt sich der Server in `backup-key.json` im Datenordner. Er steht in keiner Sicherung der Datenbank. Ein neu aufgesetzter Server fragt nach dem Passwort.
 - Ist die Platte nicht da, schreibt Nido nichts und versucht es jede Stunde wieder.
 - Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts, bis jemand entscheidet.
+
+## Themes
+
+In der Verwaltung unter *Aussehen*. Ein Theme ist CSS mit Bildern und Schriften und darf das Aussehen aller Oberflächen frei ändern. JavaScript und Dateien aus dem Internet sind nicht erlaubt. Mitgeliefert werden die Themes aus dem Repo nido-themes, dort steht auch, wie man eigene baut. Eigene liegen im Datenordner unter `themes/`.
 
 ## Platten und RAID
 

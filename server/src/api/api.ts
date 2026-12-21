@@ -21,16 +21,18 @@ import { PARTS, type PartKind, type Photos } from '../storage/photos.ts';
 import type { PhotoLinks } from '../storage/links.ts';
 import { type Storage, sendFile, sendStatic } from '../storage/storage.ts';
 import type { Fleet, Machine } from '../storage/fleet.ts';
+import type { Themes } from '../core/themes.ts';
+import { readFile } from 'node:fs/promises';
 import { HttpError, bad, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
-  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet } = s, { auth, plugins } = hub;
+  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes } = s, { auth, plugins } = hub;
 
   const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
     const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
@@ -40,7 +42,8 @@ export function routes(r: Router, s: Services) {
   };
 
   // ---- Einrichten und Anmelden ----
-  r.add('open', 'GET /api/info', (): HomeInfo => ({ homeName: auth.setupDone ? hub.settings().homeName : 'Nido', version: VERSION, protocol: PROTOCOL_VERSION, setupDone: auth.setupDone, httpsPort: cfg.httpsPort, modules: hub.reach().modules, services: hub.reach().services, demo: cfg.demo }));
+  const activeTheme = () => { const id = hub.settings().theme; if (!id || !themes.has(id)) return null; const m = themes.get(id).manifest; return { id, version: m.version, css: m.css, appearance: m.appearance }; };
+  r.add('open', 'GET /api/info', (): HomeInfo => ({ theme: activeTheme(), homeName: auth.setupDone ? hub.settings().homeName : 'Nido', version: VERSION, protocol: PROTOCOL_VERSION, setupDone: auth.setupDone, httpsPort: cfg.httpsPort, modules: hub.reach().modules, services: hub.reach().services, demo: cfg.demo }));
   let settingUp = false;
   r.add('open', 'POST /api/setup', async (c) => {
     if (auth.setupDone || settingUp) throw forbidden('Nido ist schon eingerichtet');
@@ -147,6 +150,18 @@ export function routes(r: Router, s: Services) {
     hub.audit(c.who, 'Benutzer', `„${u?.name}“ gelöscht`); hub.emit({ type: 'changed', what: 'users' });
   });
 
+  // ---- Themes: Aussehen aller Nido-Oberflächen ----
+  r.add('any', 'GET /api/themes', () => themes.all());
+  // Ohne Anmeldung, damit auch die Anmeldeseite im gewählten Theme erscheint
+  r.add('open', 'GET /api/themes/:id/files/:name', async (c) => {
+    const f = themes.file(c.params[0], c.params[1]);
+    c.res.writeHead(200, { 'Content-Type': f.type, 'Cache-Control': c.q('v') ? 'public, max-age=31536000, immutable' : 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin', ...(f.type.startsWith('image/svg') ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {}) });
+    c.res.end(await readFile(f.full));
+  });
+  r.add('admin', 'POST /api/themes', async (c) => { const m = themes.install(await c.json(40e6)); hub.audit(c.who, 'Aussehen', `Theme „${m.name}“ gespeichert`); hub.emit({ type: 'changed', what: 'settings' }); return m; });
+  r.add('admin', 'GET /api/themes/:id/export', (c) => themes.export(c.params[0]));
+  r.add('admin', 'DELETE /api/themes/:id', (c) => { const m = themes.get(c.params[0]).manifest; themes.remove(m.id); if (hub.settings().theme === m.id) hub.setSettings({ theme: '' }); hub.audit(c.who, 'Aussehen', `Theme „${m.name}“ entfernt`); hub.emit({ type: 'changed', what: 'settings' }); });
+
   // ---- Geräte, Räume, Szenen, Automationen ----
   r.add('any', 'GET /api/snapshot', (c) => hub.snapshot(c.who.user));
   r.add('admin', 'POST /api/discover', async () => {
@@ -209,6 +224,7 @@ export function routes(r: Router, s: Services) {
     if (b.storeEnabled !== undefined) p.storeEnabled = bool(b.storeEnabled, 'Store');
     if (b.storeUrl !== undefined) { p.storeUrl = str(b.storeUrl, 'Store-Adresse', 300); if (!/^https?:\/\//.test(p.storeUrl)) throw bad('Die Store-Adresse muss mit https:// anfangen'); }
     if (b.backupPath !== undefined) p.backupPath = optStr(b.backupPath, 'Sicherungsordner', 500) || '';
+    if (b.theme !== undefined) { p.theme = optStr(b.theme, 'Theme', 40) || ''; if (p.theme && !themes.has(p.theme)) throw bad('Dieses Theme gibt es nicht'); }
     hub.setSettings(p);
     hub.audit(c.who, 'Einstellungen', Object.keys(p).join(', '));
   });
