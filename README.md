@@ -69,11 +69,11 @@ In `server/src`:
 | --- | --- |
 | `api` | Schnittstelle für die Apps: HTTP und Live-Verbindung |
 | `home` | Geräte, Räume, Szenen, Abläufe, Plugins |
-| `storage` | Dateien, Fotos und Medien auf dem Speicher |
+| `storage` | Dateien, Fotos und Medien auf dem Speicher, dazu der verschlüsselte Tresor von Nido Passwords |
 | `network` | Heimnetz, Nido Connect, Verknüpfung |
 | `core` | Anmeldung, Datenbank, Einstellungen, Sicherung |
 
-Die Oberflächen von Photos, Files und Media liegen nicht hier, sondern in den App-Repos. Der Server verwaltet nur die Daten dazu.
+Die Oberflächen von Photos, Files, Media und Passwords liegen nicht hier, sondern in den App-Repos. Der Server verwaltet nur die Daten dazu. Den Tresor von Nido Passwords kann er nicht öffnen: Verschlüsselt wird auf den Geräten, der Schlüssel kommt nie zum Server.
 
 `packages/` wird hier gepflegt. [nido-app-desktop](https://github.com/nidohome/nido-app-desktop) hat eine Kopie und holt sie mit `npm run sync:shared`.
 

@@ -1249,5 +1249,15 @@
  "„{0}“ hinzugefügt": "“{0}” added",
  "„{0}“ ist größer als 8 MB": "“{0}” is larger than 8 MB",
  "„{0}“ ist keine heile ZIP-Datei. Lade sie noch einmal von Google herunter.": "“{0}” isn't a valid ZIP file. Download it from Google again.",
- "„{0}“ zeigt nach draußen. Erlaubt sind Dateien aus dem Theme.": "“{0}” points outside. Only files from the theme are allowed."
+ "„{0}“ zeigt nach draußen. Erlaubt sind Dateien aus dem Theme.": "“{0}” points outside. Only files from the theme are allowed.",
+ "Kennung ist ungültig": "The identifier is invalid",
+ "Diese Version des Tresors kennt der Server nicht. Aktualisiere Nido.": "The server doesn't know this version of the vault. Please update Nido.",
+ "Es gibt noch keinen Tresor": "There is no vault yet",
+ "Dieser Tresor wurde ersetzt": "This vault has been replaced",
+ "Es gibt schon einen Tresor": "There already is a vault",
+ "Der Tresor ist nicht entsperrt": "The vault is not unlocked",
+ "Der Tresor ist voll": "The vault is full",
+ "Tresor angelegt": "Vault created",
+ "Tresor gelöscht": "Vault deleted",
+ "Hauptpasswort oder Rettungscode geändert": "Master password or recovery code changed"
 }

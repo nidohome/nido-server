@@ -25,6 +25,7 @@ import type { Tailnet } from '../network/tailnet.ts';
 import type { Takeout } from '../storage/takeout.ts';
 import { PARTS, type PartKind, type Photos } from '../storage/photos.ts';
 import type { PhotoLinks } from '../storage/links.ts';
+import type { Passwords } from '../storage/passwords.ts';
 import { type Storage, sendFile, sendStatic } from '../storage/storage.ts';
 import type { Fleet, Machine } from '../storage/fleet.ts';
 import type { Themes } from '../core/themes.ts';
@@ -33,14 +34,14 @@ import { ICON, type Push, SERVICE_WORKER } from '../core/push.ts';
 import { readFile } from 'node:fs/promises';
 import { HttpError, bad, errText, forbidden, isLocalIp, notFound, num, obj, oneOf, optStr, str, strList } from '../core/util.ts';
 
-export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; updates: Updates; push: Push; texts: Texts; engine: Engine; assistant: Assistant; brain: () => Brain | null; restart: () => void }
+export interface Services { cfg: Config; hub: Hub; auto: Automations; storage: Storage; passwords: Passwords; photos: Photos; links: PhotoLinks; media: Media; connect: Connect; backups: Backups; link: Link; mirror: Mirror | null; takeout: Takeout; tailnet: Tailnet; funnel: Funnel; direct: Direct; machine: Machine; fleet: Fleet; themes: Themes; updates: Updates; push: Push; texts: Texts; engine: Engine; assistant: Assistant; brain: () => Brain | null; restart: () => void }
 const ROLES: Role[] = ['admin', 'member', 'guest', 'wall'];
 const HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|localhost|[\w-]+(\.local|\.fritz\.box|\.lan|\.home|\.home\.arpa)?)(:\d+)?$/i;
 const hashList = (v: unknown) => { if (!Array.isArray(v) || v.length > 300000 || v.some((x) => typeof x !== 'string' || !/^[0-9a-f]{64}$/.test(x))) throw bad('Prüfsummen ist ungültig'); return [...new Set(v as string[])]; };
 const bool = (v: unknown, name: string) => { if (typeof v !== 'boolean') throw bad(`${name} ist ungültig`); return v; };
 
 export function routes(r: Router, s: Services) {
-  const { cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push } = s, { auth, plugins } = hub;
+  const { passwords, cfg, hub, auto, storage, photos, links, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push } = s, { auth, plugins } = hub;
 
   const start = (c: Ctx, user: NidoUser, body: Record<string, unknown>, kind?: 'wall') => {
     const name = optStr(body.deviceName, 'Gerätename', 60) || 'Gerät', app = body.wantToken === true;
@@ -107,6 +108,18 @@ export function routes(r: Router, s: Services) {
     const b = await c.json(), u = await auth.checkAnyPin(['admin'], optStr(b.pin, 'PIN', 10), c.who.sessionId);
     hub.audit(u.name, 'Wand-Modus', `„${c.who.user.name}“ entsperrt`);
   });
+  // ---- Nido Passwords: nur verschlüsselte Pakete, siehe storage/passwords.ts ----
+  r.add('member', 'GET /api/passwords', (c) => passwords.get(c.who.user.id));
+  r.add('member', 'POST /api/passwords', async (c) => { const out = passwords.create(c.who.user.id, await c.json()); hub.audit(c.who, 'Passwords', 'Tresor angelegt'); return out; });
+  r.add('member', 'PATCH /api/passwords', async (c) => { const out = passwords.change(c.who.user.id, await c.json()); hub.audit(c.who, 'Passwords', 'Hauptpasswort oder Rettungscode geändert'); return out; });
+  /** Ohne Nachweis aus dem Tresor geht das nur mit dem Nido-Passwort: der Ausweg, wenn Hauptpasswort und Rettungscode weg sind */
+  r.add('member', 'POST /api/passwords/remove', async (c) => {
+    await auth.checkPassword(c.who.user.id, str((await c.json()).password, 'Passwort', 200));
+    passwords.remove(c.who.user.id); hub.audit(c.who, 'Passwords', 'Tresor gelöscht');
+  });
+  r.add('member', 'GET /api/passwords/items', (c) => passwords.items(c.who.user.id, c.q('vault'), Math.max(0, Math.floor(Number(c.q('since')) || 0))));
+  r.add('member', 'PUT /api/passwords/items', async (c) => passwords.save(c.who.user.id, await c.json(8e6)));
+
   r.add('member', 'GET /api/sessions', (c) => auth.sessions(c.who.sessionId, c.who.user.role === 'admin' && c.q('all') ? undefined : c.who.user.id));
   r.add('member', 'DELETE /api/sessions/:id', (c) => {
     const owner = auth.sessionOwner(c.params[0]);

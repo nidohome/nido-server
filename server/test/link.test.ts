@@ -19,7 +19,7 @@ after(async () => { await home.clean(); await disk.clean(); });
 
 test('Jeder läuft allein und kann nur seins', async () => {
   const h = await anna.ok('GET', '/api/info'), d = await nas.ok('GET', '/api/info');
-  assert.deepEqual([h.modules, h.services], [['home'], ['devices', 'connect']]); assert.deepEqual([d.modules, d.services], [['storage'], ['photos', 'files', 'media']]);
+  assert.deepEqual([h.modules, h.services], [['home'], ['devices', 'connect', 'passwords']]); assert.deepEqual([d.modules, d.services], [['storage'], ['photos', 'files', 'media', 'passwords']]);
   assert.equal((await anna.req('GET', '/api/photos')).status, 404); assert.equal((await nas.req('POST', '/api/rooms', { name: 'Bad' })).status, 404); assert.equal((await nas.req('GET', '/api/plugins')).status, 404);
   assert.equal((await new App(home.base).req('GET', '/api/photos')).status, 401);
   const up = await nas.req('PUT', '/api/photos?name=IMG_20260101_120000.jpg', new Uint8Array(jpg)); assert.equal(up.status, 200);

@@ -18,6 +18,7 @@ import { Link } from './network/link.ts';
 import { Live } from './api/live.ts';
 import { announce, lanAddresses } from './network/mdns.ts';
 import { Media } from './storage/media.ts';
+import { Passwords } from './storage/passwords.ts';
 import { Mirror } from './storage/mirror.ts';
 import { Funnel } from './network/funnel.ts';
 import { PhotoLinks } from './storage/links.ts';
@@ -54,7 +55,7 @@ export async function startNido(over: Partial<Config> = {}) {
   const restored = applyRestore(cfg.dataDir), db = new Db(cfg.dataDir), auth = new Auth(db), hub = new Hub(cfg, db, auth), auto = new Automations(hub);
   // Nach dem Zurückspielen fehlt, was danach dazukam. Für die Apps darf das nicht wie „gelöscht“ aussehen.
   if (restored) db.set('photos.epoch', uid());
-  const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub), mirror = cfg.storage ? new Mirror(cfg, db, hub, storage, photos) : null, takeout = new Takeout(db, hub, storage, photos), tailnet = new Tailnet(cfg, db, hub), direct = new Direct(cfg, db);
+  const storage = new Storage(cfg, db), photos = new Photos(cfg, hub, storage), media = new Media(db, storage), connect = new Connect(cfg, db), backups = new Backups(cfg, db), link = new Link(cfg, db, hub), mirror = cfg.storage ? new Mirror(cfg, db, hub, storage, photos) : null, takeout = new Takeout(db, hub, storage, photos), tailnet = new Tailnet(cfg, db, hub), direct = new Direct(cfg, db), passwords = new Passwords(db);
   // Platten und RAID dieses Geräts. Läuft eine Wiederherstellung, warten Fotosuche und Foto-Backup.
   const machine = new Machine(db, hub, storage, () => (['nido', 'nido-speicher'].includes(cfg.host) ? (cfg.home ? 'Nido Server' : 'Nido Speicher') : cfg.host), () => (mirror?.config.choice === 'on' && mirror.config.path ? [{ name: 'Foto-Backup', path: mirror.config.path }] : []));
   const fleet = new Fleet(cfg, db, hub, link, machine), paused = photos.paused, themes = new Themes(cfg.themesDir, cfg.dataDir);
@@ -63,7 +64,7 @@ export async function startNido(over: Partial<Config> = {}) {
   // Der Server bringt nur die Verwaltung mit. Die anderen Web-Apps gibt es, wenn sie unter web/ liegen oder NIDO_WEB auf sie zeigt.
   const web = [...['photos', 'files', 'media', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: join(cfg.webDir, n) })), ...(cfg.home ? [{ prefix: '/', dir: join(cfg.webDir, 'dashboard') }] : [])]
     .filter((a) => cfg.webDir && existsSync(join(a.dir, 'index.html')));
-  hub.reach = () => ({ modules: [...(cfg.home ? ['home' as const] : []), ...(cfg.storage ? ['storage' as const] : [])], services: [...(cfg.home ? ['devices', 'connect'] : []), ...(cfg.storage || link.joined ? ['photos', 'files', 'media'] : [])], web: web.map((a) => a.prefix), link: link.state() });
+  hub.reach = () => ({ modules: [...(cfg.home ? ['home' as const] : []), ...(cfg.storage ? ['storage' as const] : [])], services: [...(cfg.home ? ['devices', 'connect'] : []), ...(cfg.storage || link.joined ? ['photos', 'files', 'media'] : []), 'passwords'], web: web.map((a) => a.prefix), link: link.state() });
   const router = new Router(auth, cfg, link, [{ prefix: '/admin/', dir: join(cfg.root, 'admin/dist') }, ...web]);
   router.translate = (req, text) => texts.tr(langOf(req.headers, homeLang()), text);
   const live = new Live(hub, link), servers: Server[] = [];
@@ -95,7 +96,7 @@ export async function startNido(over: Partial<Config> = {}) {
   // Jede Meldung auch aufs Handy, an Mitglieder und Admins, die sie auf diesem Gerät haben wollen
   hub.subscribe((ev) => { if (ev.type === 'notification') void push.notify(ev.data, (id) => ['admin', 'member'].includes(auth.user(id)?.role || '')).catch(() => {}); });
   const links = new PhotoLinks(db, auth, photos), funnel = new Funnel(db, tailnet);
-  routes(router, { cfg, hub, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push, texts, engine, assistant, brain, restart });
+  routes(router, { cfg, hub, passwords, links, auto, storage, photos, media, connect, backups, link, mirror, takeout, tailnet, funnel, direct, machine, fleet, themes, updates, push, texts, engine, assistant, brain, restart });
 
   const http = createServer((q, s) => void router.handle(q, s));
   // Große Videos über langsames WLAN brauchen länger als die üblichen 5 Minuten

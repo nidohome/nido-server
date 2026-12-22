@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Tresor für Nido Passwords
+
+- Neue Schnittstelle `/api/passwords`: Der Server bewahrt je Konto einen verschlüsselten Tresor auf und gleicht ihn zwischen Geräten ab. Er
+  sieht nur unlesbare Blöcke, wann sie geändert wurden und wie viele es sind (`server/src/storage/passwords.ts`, `server/src/api/api.ts`).
+- Ändern zwei Geräte gleichzeitig denselben Eintrag, meldet er das, statt etwas zu überschreiben. Zusammengeführt wird auf dem Gerät.
+- Den Tresor ändern oder auf ein neues Hauptpasswort umstellen kann nur, wer ihn öffnen kann. Löschen verlangt das Nido-Passwort.
+- Wird ein Konto umbenannt oder gelöscht, geht der Tresor mit (`server/src/core/auth.ts`). Tests in `server/test/passwords.test.ts`.
+
 ## 2026-12-22 · Format für Uhrzeit und Datum wählbar
 
 - In der Verwaltung unter „Einstellungen“ gibt es die Karte „Uhrzeit und Datum“: 24 oder 12 Stunden und vier Schreibweisen fürs Datum, für
