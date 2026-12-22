@@ -12,7 +12,9 @@
     "./lang": "./src/lang.ts",
     "./lang/en.json": "./lang/en.json",
     "./language": "./src/language.tsx",
-    "./format": "./src/format.ts"
+    "./format": "./src/format.ts",
+    "./entrance": "./src/entrance.tsx",
+    "./chime": "./src/chime.ts"
   },
   "dependencies": {
     "@nido/shared": "*",

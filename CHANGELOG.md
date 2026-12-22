@@ -4,6 +4,11 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Auftritt und Startklang für alle Oberflächen
+
+- Der Auftritt liegt jetzt in `packages/ui/src/entrance.tsx` und `entrance.css`, die Einrichtung benutzt ihn von dort.
+- Neu `packages/ui/src/chime.ts`: ein Klang, Ton für Ton passend zum Auftritt. Er entsteht im Browser, es gibt keine Audiodatei.
+
 ## 2026-12-22 · Seiten nennen ihre Sprache
 
 - Das `lang` am `<html>`-Element folgt der gewählten Sprache (`packages/ui/src/lang.ts`). Vorleseprogramme sprechen dadurch richtig aus, und

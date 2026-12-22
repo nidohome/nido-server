@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { ArrowLeft, Languages, MapPin, Search } from 'lucide-react';
 import type { DiscoveredDevice, NidoDevice } from '@nido/shared';
 import { Button, Field, Spinner, attempt, boot, nido, useNido } from '@nido/ui';
-import { Entrance, Lights } from './intro';
+import { Entrance } from '@nido/ui/entrance';
+import { Lights } from './intro';
 
 type Place = { name: string; admin1?: string; country?: string; latitude: number; longitude: number };
 export async function findPlace(q: string): Promise<Place[]> {

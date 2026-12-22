@@ -1,0 +1,10 @@
+/* Der Auftritt: Zeichen entsteht, rückt zur Seite, der Name gleitet heraus. Dauert 2,85 Sekunden, der Klang dazu steht in chime.ts */
+.entrance { display: block; width: min(560px, 100%); height: auto; aspect-ratio: 152 / 65; transition: width 0.8s var(--ease, ease); }
+.en-draw { stroke-dasharray: 1.02; animation: en-draw 0.7s cubic-bezier(0.6, 0, 0.2, 1) both; } .en-draw.late { animation-duration: 0.45s; animation-delay: 0.75s; }
+.en-dot { transform-origin: 28px 32px; animation: en-dot 0.45s cubic-bezier(0.3, 1.6, 0.6, 1) 0.5s both, en-hop 0.5s cubic-bezier(0.4, 0, 0.4, 1) 2.35s; }
+.en-side { animation: en-side 0.85s cubic-bezier(0.65, 0, 0.15, 1) 1.35s both; } .en-size { transform-origin: 28px 28px; animation: en-size 0.85s cubic-bezier(0.65, 0, 0.15, 1) 1.35s both; }
+.en-letter { animation: en-letter 0.85s cubic-bezier(0.4, 0, 0.1, 1) 1.59s both; } .en-letter.i { animation-delay: 1.54s; } .en-letter.d { animation-delay: 1.49s; } .en-letter.o { animation-delay: 1.44s; }
+.entrance.still * { animation: none; }
+@keyframes en-draw { 0% { stroke-dashoffset: 1.02; opacity: 0; } 1% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } } @keyframes en-dot { from { transform: scale(0); } to { transform: none; } }
+@keyframes en-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-6px); } 75% { transform: translateY(1px); } }
+@keyframes en-side { from { transform: translateX(43px); } to { transform: none; } } @keyframes en-size { from { transform: scale(1.4); } to { transform: none; } } @keyframes en-letter { from { transform: translateX(-86px); } to { transform: none; } }
