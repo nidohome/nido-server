@@ -4,12 +4,13 @@ import { createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { loadConfig } from '../src/core/config.ts';
 import { App, server, setup, until } from './helpers.ts';
 // Derselbe Code, mit dem das Plugin spricht. So prüft der Test auch das Protokoll in beide Richtungen.
-// @ts-expect-error: reines JavaScript aus dem Repo nido-plugins
-import { decode, encode, size } from '../../../nido-plugins/bluetooth/dbus.mjs';
-// @ts-expect-error: reines JavaScript aus dem Repo nido-plugins
-import { fromXy, toXy } from '../../../nido-plugins/bluetooth/index.mjs';
+// Das Repo nido-plugins liegt im GitHub-Bau im Ordner plugins/, beim Entwickeln daneben. loadConfig kennt beides.
+const bluetooth = join(loadConfig({ dataDir: tmpdir() }).pluginsDir, 'bluetooth');
+const { decode, encode, size } = await import(join(bluetooth, 'dbus.mjs'));
+const { fromXy, toXy } = await import(join(bluetooth, 'index.mjs'));
 
 type Props = Record<string, unknown>;
 const variant = (v: unknown): [string, unknown] => (typeof v === 'boolean' ? ['b', v] : typeof v === 'string' ? ['s', v] : typeof v === 'number' ? ['u', v] : Buffer.isBuffer(v) ? ['ay', v] : ['as', v]);

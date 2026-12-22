@@ -4,6 +4,10 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Bau auf GitHub läuft wieder durch
+
+- Der Bluetooth-Test findet nido-plugins jetzt auch im GitHub-Bau, wo das Repo im Ordner `plugins/` liegt.
+
 ## 2026-12-22 · Auftritt und Startklang für alle Oberflächen
 
 - Der Auftritt liegt jetzt in `packages/ui/src/entrance.tsx` und `entrance.css`, die Einrichtung benutzt ihn von dort.
