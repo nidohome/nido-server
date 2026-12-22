@@ -1,13 +1,13 @@
 #!/bin/sh
 # Nido installieren oder aktualisieren.
-#   curl -fsSL https://nidohome.io/install.sh | sh
+#   curl -fsSL https://nidohome.org/install.sh | sh
 #   … | sh -s -- --port=8090 --storage=/mnt/platte
 # Linux und NAS: mit Docker. Mac: direkt, ohne Docker, startet nach der Anmeldung von selbst.
 # Alles steht in Funktionen und startet erst in der letzten Zeile. Bricht der Download ab, passiert nichts.
 set -eu
 
 REGISTRY="${NIDO_REGISTRY:-https://ghcr.io}"
-LABEL="${NIDO_LABEL:-io.nidohome.server}"
+LABEL="${NIDO_LABEL:-org.nidohome.server}"
 PORT=""; STORAGE=""; DIR="${NIDO_DIR:-}"; VERSION=latest; YES=0; UPDATE=0; REMOVE=0; SUDO=""
 
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) DE=1 ;; *) DE=0 ;; esac

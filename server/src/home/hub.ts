@@ -12,7 +12,7 @@ const CAPS: Capability[] = ['on', 'brightness', 'color', 'kelvin', 'position', '
 const DEFAULTS: HomeSettings = {
   theme: '', language: '',
   homeName: 'Zuhause', city: 'Berlin', lat: 52.52, lon: 13.405, remoteLocks: false,
-  storeEnabled: false, storeUrl: 'https://nidohome.io/store/catalog.json', backupPath: ''
+  storeEnabled: false, storeUrl: 'https://nidohome.org/store/catalog.json', backupPath: ''
 };
 
 export type Listener = (ev: ServerEvent, device?: NidoDevice) => void;
@@ -53,7 +53,11 @@ export class Hub {
   subscribe(l: Listener) { this.listeners.add(l); return () => { this.listeners.delete(l); }; }
   emit(ev: ServerEvent, device?: NidoDevice) { for (const l of this.listeners) l(ev, device); }
 
-  settings(): HomeSettings { return { ...DEFAULTS, ...this.db.get<Partial<HomeSettings>>('settings', {}) }; }
+  settings(): HomeSettings {
+    const s = { ...DEFAULTS, ...this.db.get<Partial<HomeSettings>>('settings', {}) };
+    // Ältere Fassungen haben die Adresse nidohome.io mitgespeichert. Die gehört nicht zu Nido.
+    return /^https?:\/\/nidohome\.io\//.test(s.storeUrl) ? { ...s, storeUrl: DEFAULTS.storeUrl } : s;
+  }
   setSettings(patch: Partial<HomeSettings>) { this.db.set('settings', { ...this.settings(), ...patch }); this.emit({ type: 'changed', what: 'settings' }); }
 
   // ---- Rechte ----

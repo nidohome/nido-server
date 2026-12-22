@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Neue Adresse nidohome.org
+
+- Nido ist jetzt unter nidohome.org zu Hause. Installationsbefehl, Store-Adresse und README sind umgestellt (`deploy/install.sh`, `README.md`,
+  `server/src/home/hub.ts`).
+- Wer schon ein Nido hat, bei dem ist noch die alte Store-Adresse gespeichert. Der Server ersetzt sie beim Lesen von selbst, damit er nie
+  eine fremde Domain nach Erweiterungen fragt (`hub.ts`, Test in `server/test/`).
+- Der Autostart auf dem Mac heißt jetzt `org.nidohome.server` (`deploy/install.sh`).
+
 ## 2026-12-22 · Installieren mit einem Befehl
 
 - Neues Skript `deploy/install.sh`: installiert, aktualisiert und entfernt Nido. Auf Linux und NAS mit Docker, auf dem Mac direkt, weil Docker dort keine Geräte im Heimnetz findet. Es spricht Deutsch und Englisch, prüft Port und Prüfsumme und lässt beim Entfernen die Daten liegen.

@@ -9,7 +9,7 @@ Eingerichtet wird er im Browser über die Verwaltung. Die Apps liegen in eigenen
 ## Installieren
 
 ```
-curl -fsSL https://nidohome.io/install.sh | sh
+curl -fsSL https://nidohome.org/install.sh | sh
 ```
 
 **Der Befehl geht erst, wenn die erste Version veröffentlicht ist** (siehe [Veröffentlichen](#veröffentlichen)). Noch einmal ausgeführt, aktualisiert er Nido.
@@ -145,7 +145,7 @@ Für die ersten beiden leitet der Server weiter (Linux, `iptables`, `ip_forward`
 1. Als Secret `NIDO_REPOS_TOKEN` ein GitHub-Token mit Lesezugriff auf nido-plugins, nido-themes und nido-app-desktop hinterlegen, solange diese Repos privat sind.
 2. `VERSION` in `server/src/core/config.ts` setzen und ein passendes Tag pushen, zum Beispiel `v0.1.0`. GitHub testet, baut und startet das Image einmal zur Probe. Danach liegen das Image `nido-server` und das Mac-Paket `nido-mac` bei ghcr.io.
 3. Beim ersten Mal beide Pakete auf GitHub öffentlich stellen. Der Quellcode des Servers ist darin für jeden lesbar, auch wenn das Repo privat bleibt.
-4. `deploy/install.sh` in das Repo nido-website kopieren, damit es unter `nidohome.io/install.sh` liegt.
+4. `deploy/install.sh` in das Repo nido-website kopieren, damit es unter `nidohome.org/install.sh` liegt.
 
 ## Updates und Mitteilungen
 
