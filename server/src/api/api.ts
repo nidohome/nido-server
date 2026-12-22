@@ -4,6 +4,7 @@ import { MODELS, machine as aiMachine, type Engine } from '../ai/engine.ts';
 import type { Assistant, Brain } from '../ai/assistant.ts';
 import { langOf } from '../core/i18n.ts';
 import { isLang, pickLang } from '@nido/shared/i18n';
+import { isClock, isDateStyle } from '@nido/shared/format';
 import { dirname, join, resolve } from 'node:path';
 import QRCode from 'qrcode';
 import type { PhotoBackupConfig, AuditEntry, DeviceCommand, DiscoveredDevice, HomeInfo, HomeSettings, NidoUser, Role, StorageSource } from '@nido/shared';
@@ -285,6 +286,8 @@ export function routes(r: Router, s: Services) {
     if (b.storeUrl !== undefined) { p.storeUrl = str(b.storeUrl, 'Store-Adresse', 300); if (!/^https?:\/\//.test(p.storeUrl)) throw bad('Die Store-Adresse muss mit https:// anfangen'); }
     if (b.backupPath !== undefined) p.backupPath = optStr(b.backupPath, 'Sicherungsordner', 500) || '';
     if (b.language !== undefined) { p.language = optStr(b.language, 'Sprache', 5) || ''; if (p.language && !isLang(p.language)) throw bad('Diese Sprache gibt es nicht'); }
+    if (b.clock !== undefined) { if (!isClock(b.clock)) throw bad('Dieses Format gibt es nicht'); p.clock = b.clock; }
+    if (b.dateStyle !== undefined) { if (!isDateStyle(b.dateStyle)) throw bad('Dieses Format gibt es nicht'); p.dateStyle = b.dateStyle; }
     if (b.theme !== undefined) { p.theme = optStr(b.theme, 'Theme', 40) || ''; if (p.theme && !themes.has(p.theme)) throw bad('Dieses Theme gibt es nicht'); }
     hub.setSettings(p);
     hub.audit(c.who, 'Einstellungen', Object.keys(p).join(', '));

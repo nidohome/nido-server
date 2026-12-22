@@ -1,4 +1,4 @@
-import { t, locale } from '@nido/ui';
+import { t, stamp } from '@nido/ui';
 import { useState } from 'react';
 import { MonitorSmartphone, QrCode, UserPlus } from 'lucide-react';
 import type { NidoSession, NidoUser, Role } from '@nido/shared';
@@ -39,7 +39,7 @@ function UserSheet({ u, onClose }: { u: NidoUser | null; onClose: (p?: [Pair, st
 
 export function People() {
   const users = useNido().snap!.users, sessions = useFetch<NidoSession[]>('/api/sessions?all=1', ['users']), [ed, setEd] = useState<NidoUser | null | undefined>(), [pair, setPair] = useState<[Pair, string] | null>(null);
-  const row = (u: NidoUser) => <div key={u.id} className="row"><Avatar user={u} /><button className="grow plain" onClick={() => setEd(u)}><h3 className="clip">{u.name}</h3><p className="small dim">{ROLE[u.role]}{u.expiresAt ? t(' · bis {0}', new Date(u.expiresAt).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}{u.role !== 'wall' && u.home ? t(' · zu Hause') : ''}</p></button><button className="icon-btn" aria-label={t('{0}: Gerät verbinden', u.name)} onClick={() => void attempt(async () => setPair([await nido.post<Pair>('/api/pair', { userId: u.id }), u.name]))}><QrCode size={19} /></button></div>;
+  const row = (u: NidoUser) => <div key={u.id} className="row"><Avatar user={u} /><button className="grow plain" onClick={() => setEd(u)}><h3 className="clip">{u.name}</h3><p className="small dim">{ROLE[u.role]}{u.expiresAt ? t(' · bis {0}', stamp(u.expiresAt)) : ''}{u.role !== 'wall' && u.home ? t(' · zu Hause') : ''}</p></button><button className="icon-btn" aria-label={t('{0}: Gerät verbinden', u.name)} onClick={() => void attempt(async () => setPair([await nido.post<Pair>('/api/pair', { userId: u.id }), u.name]))}><QrCode size={19} /></button></div>;
   const walls = users.filter((u) => u.role === 'wall');
   return <><div className="head"><p className="dim">{t('Jede Person hat ein eigenes Konto und eigene Rechte.')}</p><button className="btn primary" onClick={() => setEd(null)}><UserPlus size={18} />{t('Einladen')}</button></div>
     <div className="card list">{users.filter((u) => u.role !== 'wall').map(row)}</div>

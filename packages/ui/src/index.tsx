@@ -1,4 +1,5 @@
 import { t, locale } from './lang';
+import { stamp, time } from './format';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
@@ -15,6 +16,8 @@ export * from './theme';
 export * from './push';
 export * from './lang';
 export * from './language';
+export * from './format';
+export * from './format-card';
 export { nido } from '@nido/shared/client';
 
 export { FolderPick } from './folder-pick';
@@ -188,7 +191,7 @@ export function mount(app: ReactNode) {
 }
 
 export const size = (n: number) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++; } return `${n.toLocaleString(locale, { maximumFractionDigits: i > 1 && n < 100 ? 1 : 0 })} ${u[i]}`; };
-export const when = (it: number) => { const d = (Date.now() - it) / 1000; if (d < 60) return t('gerade eben'); if (d < 3600) return t('vor {0} Min.', Math.floor(d / 60)); if (new Date(it).toDateString() === new Date().toDateString()) return `heute, ${new Date(it).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`; return new Date(it).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+export const when = (it: number) => { const d = (Date.now() - it) / 1000; if (d < 60) return t('gerade eben'); if (d < 3600) return t('vor {0} Min.', Math.floor(d / 60)); if (new Date(it).toDateString() === new Date().toDateString()) return t('heute, {0}', time(it)); return stamp(it); };
 
 /** Daten vom Server laden und neu laden, wenn sich etwas ändert */
 export function useFetch<T>(path: string | null, reload?: string[]): { data: T | null; error: string; refresh: () => void } {

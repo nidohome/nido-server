@@ -32,7 +32,7 @@ a { color: var(--accent); }
 .num { font-variant-numeric: tabular-nums; }
 .dim { color: var(--dim); } .faint { color: var(--faint); } .small { font-size: 13px; } .err { color: var(--danger); } .ok { color: var(--mint); }
 .row { display: flex; align-items: center; gap: 12px; } .row > .grow, .grow { flex: 1; min-width: 0; } .wrap { flex-wrap: wrap; }
-.stack { display: flex; flex-direction: column; gap: 14px; } .tight { gap: 6px; }
+.stack { display: flex; flex-direction: column; gap: 14px; } .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px; } .tight { gap: 6px; }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page { max-width: 1180px; margin: 0 auto; padding: calc(18px + var(--safe-t)) 18px calc(110px + var(--safe-b)); }
 .page.narrow { max-width: 620px; }

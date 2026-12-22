@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Format für Uhrzeit und Datum wählbar
+
+- In der Verwaltung unter „Einstellungen“ gibt es die Karte „Uhrzeit und Datum“: 24 oder 12 Stunden und vier Schreibweisen fürs Datum, für
+  alle im Zuhause und für das eigene Gerät. Ohne Wahl richtet sich beides nach der Sprache (`packages/ui/src/format-card.tsx`).
+- Alle Apps formatieren jetzt an einer Stelle: `packages/shared/src/format.ts` und `packages/ui/src/format.ts`. Geräte übernehmen eine
+  Änderung sofort, ohne neu zu laden.
+- Neue Einstellungen `clock` und `dateStyle` (`server/src/api/api.ts`, `server/src/home/hub.ts`, Test in `server/test/format.test.ts`).
+
 ## 2026-12-22 · Neue Adresse nidohome.org
 
 - Nido ist jetzt unter nidohome.org zu Hause. Installationsbefehl, Store-Adresse und README sind umgestellt (`deploy/install.sh`, `README.md`,

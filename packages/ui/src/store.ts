@@ -1,3 +1,4 @@
+import { onFormat, setHomeFormat } from './format';
 import { homeLang, lang, loadServerWords, t, tr } from './lang';
 import { useSyncExternalStore } from 'react';
 import type { DeviceCommand, DeviceState, HomeInfo, NidoDevice, ServerEvent, Snapshot } from '@nido/shared';
@@ -16,6 +17,9 @@ const set = (p: Partial<State>) => { state = { ...state, ...p }; listeners.forEa
 
 /** Installierte App (Android/iOS/Windows)? Dann kennt sie den Server noch nicht. */
 export const isNative = () => location.protocol === 'file:' || Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+
+// Anderes Format gewählt: alles neu zeichnen, was Uhrzeit oder Datum zeigt
+onFormat(() => set({}));
 
 let toastId = 0;
 export function toast(text: string, bad = false) {
@@ -40,7 +44,7 @@ const preview = (c: DeviceCommand): DeviceState => ({
 let raw: Snapshot | null = null;
 // Meldungen kommen auf Deutsch vom Server und werden hier in die Sprache des Geräts gebracht
 const said = (r: Snapshot): Snapshot => (lang === 'de' ? r : { ...r, notifications: r.notifications.map((n) => ({ ...n, text: tr(n.text) })) });
-const render = () => { if (raw) { const r = said(raw); set({ snap: overlay.size ? { ...r, devices: r.devices.map((d) => { const o = overlay.get(d.id); return o ? { ...d, state: { ...d.state, ...o } } : d; }) } : r }); } };
+const render = () => { if (raw) { setHomeFormat(raw.settings.clock, raw.settings.dateStyle); const r = said(raw); set({ snap: overlay.size ? { ...r, devices: r.devices.map((d) => { const o = overlay.get(d.id); return o ? { ...d, state: { ...d.state, ...o } } : d; }) } : r }); } };
 
 /** Regler schicken viele Werte. Immer nur ein Befehl je Gerät ist unterwegs, danach folgt der neueste Stand. */
 export async function control(id: string, command: DeviceCommand): Promise<boolean> {

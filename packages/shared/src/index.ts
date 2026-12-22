@@ -1,5 +1,7 @@
 /** Gemeinsame Typen von Server und Apps. Eine Hue-Lampe sieht hier genauso aus wie eine WiZ-Lampe. */
 
+import type { Clock, DateStyle } from './format.ts';
+
 export const PROTOCOL_VERSION = 1;
 
 export type Role = 'admin' | 'member' | 'guest' | 'wall';
@@ -451,6 +453,10 @@ export interface HomeSettings {
   theme: string;
   /** Sprache für alle: 'de', 'en' oder '' = wie das jeweilige Gerät */
   language: string;
+  /** Uhrzeit für alle: '24', '12' oder '' = passend zur Sprache */
+  clock: Clock;
+  /** Datum für alle: 'punkt', 'strich', 'us', 'iso' oder '' = passend zur Sprache */
+  dateStyle: DateStyle;
   city: string;
   lat: number;
   lon: number;

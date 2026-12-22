@@ -10,7 +10,7 @@ export const TYPES: DeviceType[] = ['light', 'switch', 'plug', 'cover', 'lock', 
 const CAPS: Capability[] = ['on', 'brightness', 'color', 'kelvin', 'position', 'targetTemp', 'lock', 'latch', 'wake', 'snapshot'];
 
 const DEFAULTS: HomeSettings = {
-  theme: '', language: '',
+  theme: '', language: '', clock: '', dateStyle: '',
   homeName: 'Zuhause', city: 'Berlin', lat: 52.52, lon: 13.405, remoteLocks: false,
   storeEnabled: false, storeUrl: 'https://nidohome.org/store/catalog.json', backupPath: ''
 };

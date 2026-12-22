@@ -11,7 +11,8 @@
     "./vite": "./vite.mjs",
     "./lang": "./src/lang.ts",
     "./lang/en.json": "./lang/en.json",
-    "./language": "./src/language.tsx"
+    "./language": "./src/language.tsx",
+    "./format": "./src/format.ts"
   },
   "dependencies": {
     "@nido/shared": "*",

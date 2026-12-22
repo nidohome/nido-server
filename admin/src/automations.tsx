@@ -1,4 +1,4 @@
-import { t } from '@nido/ui';
+import { t, clockText } from '@nido/ui';
 import { useState } from 'react';
 import { Pencil, Play, Plus, Trash2, Workflow, X } from 'lucide-react';
 import type { Automation, AutomationAction, Condition, DeviceCommand, DeviceState, NidoDevice, Snapshot, Trigger } from '@nido/shared';
@@ -13,7 +13,7 @@ const dev = (s: Snapshot, id: string) => s.devices.find((d) => d.id === id)?.nam
 export function describe(s: Snapshot, x: Trigger | Condition | AutomationAction): string {
   if ('is' in x) return x.type === 'sun' ? (x.is === 'up' ? t('die Sonne scheint') : t('es dunkel ist')) : x.is === 'home' ? t('jemand zu Hause ist') : t('niemand zu Hause ist');
   switch (x.type) {
-    case 'time': return 'at' in x ? t('um {0}', x.at) + (x.days?.length && x.days.length < 7 ? ` (${[...x.days].sort((a, b) => (a || 7) - (b || 7)).map((d) => DAYS[d]).join(', ')})` : '') : t('es zwischen {0} und {1} ist', x.from, x.to);
+    case 'time': return 'at' in x ? t('um {0}', clockText(x.at)) + (x.days?.length && x.days.length < 7 ? ` (${[...x.days].sort((a, b) => (a || 7) - (b || 7)).map((d) => DAYS[d]).join(', ')})` : '') : t('es zwischen {0} und {1} ist', clockText(x.from), clockText(x.to));
     case 'sun': return `${x.event === 'sunset' ? t('Sonnenuntergang') : t('Sonnenaufgang')}${x.offsetMin ? (x.offsetMin < 0 ? t(' {0} Min. vorher', -x.offsetMin) : t(' {0} Min. danach', x.offsetMin)) : ''}`;
     case 'presence': return x.event === 'first-home' ? t('jemand kommt nach Hause') : t('alle sind weg');
     case 'online': return `${dev(s, x.deviceId)} ${x.online ? t('ist wieder erreichbar') : t('ist nicht mehr erreichbar')}`;

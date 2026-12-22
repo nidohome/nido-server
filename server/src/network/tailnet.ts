@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import QRCode from 'qrcode';
 import type { TailnetState } from '@nido/shared';
+import { formatDate } from '@nido/shared/format';
 import type { Config } from '../core/config.ts';
 import type { Db } from '../core/db.ts';
 import type { Hub } from '../home/hub.ts';
@@ -103,6 +104,6 @@ export class Tailnet {
     const s = await this.status(false); if (!s.expiresAt || s.expiresAt - now > 14 * 86400000) return;
     if (this.db.get('tailnet.told', 0) === s.expiresAt) return;
     this.db.set('tailnet.told', s.expiresAt);
-    this.hub.notify('warn', `Der Zugang von unterwegs läuft am ${new Date(s.expiresAt).toLocaleDateString('de-DE')} ab. Schalte auf login.tailscale.com beim Server „Disable key expiry“ ein.`);
+    this.hub.notify('warn', `Der Zugang von unterwegs läuft am ${formatDate(new Date(s.expiresAt), 'de-DE', this.hub.settings().dateStyle)} ab. Schalte auf login.tailscale.com beim Server „Disable key expiry“ ein.`);
   }
 }

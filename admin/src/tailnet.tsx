@@ -1,4 +1,4 @@
-import { t, locale } from '@nido/ui';
+import { t, day } from '@nido/ui';
 import { useEffect } from 'react';
 import { ExternalLink, Globe } from 'lucide-react';
 import type { TailnetState } from '@nido/shared';
@@ -20,6 +20,6 @@ export function TailnetCard() {
     {d.state === 'login' && <div className="card stack"><h2>{t('1. Server anmelden')}</h2><p>{t('Öffne den Link oder scanne den Code und melde dich bei Tailscale an, zum Beispiel mit deinem Apple- oder Google-Konto.')}</p><a className="btn primary" href={d.authUrl} target="_blank" rel="noreferrer"><ExternalLink size={17} />{t('Bei Tailscale anmelden')}</a><div className="qr" dangerouslySetInnerHTML={{ __html: d.qr }} /></div>}
     {d.state === 'online' && <div className="card stack"><div className="row"><Globe size={21} style={{ color: 'var(--accent)' }} /><div className="grow"><h3>{t('Server ist von unterwegs erreichbar')}</h3><p className="small dim num" style={{ wordBreak: 'break-all' }}>{d.extern ? t('Über das Tailscale, das auf diesem Gerät läuft') : d.name}</p></div></div>
       <h2>{t('Handy verbinden')}</h2><ol className="steps"><li>{t('Installiere die App „Tailscale“ und melde dich mit demselben Konto an.')}</li><li>{t('Öffne einmal Nido Photos, solange du zu Hause bist. Die App merkt sich den Weg und wechselt danach von selbst.')}</li><li>{t('Im Browser geht unterwegs')}{' '}<a href={url} className="num">{url}</a></li></ol>
-      <p className="small dim">{t('Andere aus der Familie brauchen Zugang zu deinem Tailscale-Netz: auf login.tailscale.com unter „Users“ einladen oder nur diesen Server teilen.')}{d.expiresAt ? t(' Die Anmeldung des Servers gilt bis {0}. Dauerhaft geht es mit „Disable key expiry“ bei diesem Server.', new Date(d.expiresAt).toLocaleDateString(locale)) : ''}</p>
+      <p className="small dim">{t('Andere aus der Familie brauchen Zugang zu deinem Tailscale-Netz: auf login.tailscale.com unter „Users“ einladen oder nur diesen Server teilen.')}{d.expiresAt ? t(' Die Anmeldung des Servers gilt bis {0}. Dauerhaft geht es mit „Disable key expiry“ bei diesem Server.', day(d.expiresAt)) : ''}</p>
       {!d.extern && <Button className="small" onClick={() => attempt(async () => { await nido.post('/api/tailnet/logout', {}); refresh(); }, t('Abgemeldet'))}>{t('Server abmelden')}</Button>}</div>}</section>;
 }

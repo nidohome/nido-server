@@ -1,4 +1,4 @@
-import { t, tr, locale } from '@nido/ui';
+import { t, tr, time } from '@nido/ui';
 import { useEffect, useState } from 'react';
 import { HardDrive, Link2, Radar, Server, Thermometer } from 'lucide-react';
 import type { DiskInfo, FleetDevice, Hardware, PhotoBackup, PoolInfo } from '@nido/shared';
@@ -78,7 +78,7 @@ function CodeSheet({ onClose }: { onClose: () => void }) {
   return <Sheet title={t('Code für ein anderes Nido')} onClose={onClose}><div className="stack">
     <p className="dim">{t('Gib diesen Code auf dem anderen Nido-Gerät unter')}{' '}<b>{t('Speicher')}</b> → <b>{t('Gerät koppeln')}</b>{' '}{t('ein. Es darf dann sehen, welche Platten hier stecken und wie es dem RAID geht. Dateien sieht es nicht.')}</p>
     <p className="num" style={{ fontSize: 34, letterSpacing: '0.12em', textAlign: 'center' }}>{c ? `${c.code.slice(0, 4)} ${c.code.slice(4)}` : '…'}</p>
-    {c && <p className="small dim" style={{ textAlign: 'center' }}>{t('Gültig bis')}{' '}{new Date(c.until).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</p>}
+    {c && <p className="small dim" style={{ textAlign: 'center' }}>{t('Gültig bis')}{' '}{time(c.until)}</p>}
   </div></Sheet>;
 }
 
