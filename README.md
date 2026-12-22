@@ -6,21 +6,38 @@ Eingerichtet wird er im Browser über die Verwaltung. Die Apps liegen in eigenen
 
 ![Verwaltung](docs/bilder/verwaltung.png)
 
-## Starten
+## Installieren
 
-Zum Entwickeln und Selberbauen muss [nido-plugins](https://github.com/nidohome/nido-plugins) neben diesem Ordner liegen:
+```
+curl -fsSL https://nidohome.io/install.sh | sh
+```
+
+**Der Befehl geht erst, wenn die erste Version veröffentlicht ist** (siehe [Veröffentlichen](#veröffentlichen)). Noch einmal ausgeführt, aktualisiert er Nido.
+
+| Gerät | So läuft Nido dort |
+| --- | --- |
+| Linux, NAS | Mit Docker. Fehlt Docker, bietet das Skript die Installation an, auf einem Synology-NAS verweist es auf „Container Manager“. Liegt in `~/nido`, als root in `/opt/nido`, bei Synology in `/volume1/docker/nido`. |
+| Mac | Direkt, ohne Docker und ohne Adminrechte. Node.js steckt im Paket. Startet mit der Anmeldung von selbst. Liegt in `~/Library/Application Support/Nido`. |
+
+Optionen kommen hinter `sh -s --`, zum Beispiel `… | sh -s -- --port=8090 --storage=/mnt/platte`. Alle zeigt `--help`, `--remove` entfernt Nido und lässt die Daten liegen.
+
+## Aus dem Quellcode starten
+
+Diese Repos müssen nebeneinander liegen:
 
 ```
 nidohome/
 ├── nido-server/
-└── nido-plugins/
+├── nido-plugins/
+├── nido-themes/
+└── nido-app-desktop/     Dashboard und Web-Apps, einmal „npm run web“
 ```
 
 **Mit Docker:**
 
 ```
 cd deploy
-docker compose up -d
+docker compose -f docker-compose.yml -f bauen.yml up -d --build
 ```
 
 **Ohne Docker** (braucht [Node.js 24](https://nodejs.org)):
@@ -43,7 +60,8 @@ Danach `http://localhost:8080` öffnen, im Heimnetz `http://nido.local:8080`. Oh
 | `admin` | Die Verwaltung im Browser |
 | `packages/shared` | Typen der API, Verbindung zum Server |
 | `packages/ui` | Gemeinsame Bausteine für die Oberfläche (Verwaltung und Web-Apps) |
-| `deploy` | Docker Compose, dazu optional Jellyfin und Samba |
+| `deploy` | Installationsskript, Docker Compose, dazu optional Jellyfin und Samba |
+| `scripts` | Mac-Paket bauen, fehlende Übersetzungen finden |
 
 In `server/src`:
 
@@ -122,9 +140,16 @@ In der Verwaltung unter *Von unterwegs*, Abschnitt WireGuard. Der Server ist sel
 
 Für die ersten beiden leitet der Server weiter (Linux, `iptables`, `ip_forward` muss an sein, Docker macht das meist schon). Jedes Handy darf nur so weit, wie es eingerichtet ist, auch wenn jemand am Handy seinen Tunnel ändert. Dazu braucht es eine Portfreigabe für UDP im Router und eine DynDNS-Adresse. Am iPhone schaltet „Bei Bedarf aktivieren“ in der WireGuard-App den Tunnel überall ein außer im eigenen WLAN, unter Android „Durchgehend aktives VPN“. Die Verwaltung zeigt das nach dem QR-Code Schritt für Schritt.
 
+## Veröffentlichen
+
+1. Als Secret `NIDO_REPOS_TOKEN` ein GitHub-Token mit Lesezugriff auf nido-plugins, nido-themes und nido-app-desktop hinterlegen, solange diese Repos privat sind.
+2. `VERSION` in `server/src/core/config.ts` setzen und ein passendes Tag pushen, zum Beispiel `v0.1.0`. GitHub testet, baut und startet das Image einmal zur Probe. Danach liegen das Image `nido-server` und das Mac-Paket `nido-mac` bei ghcr.io.
+3. Beim ersten Mal beide Pakete auf GitHub öffentlich stellen. Der Quellcode des Servers ist darin für jeden lesbar, auch wenn das Repo privat bleibt.
+4. `deploy/install.sh` in das Repo nido-website kopieren, damit es unter `nidohome.io/install.sh` liegt.
+
 ## Updates und Mitteilungen
 
-In der Verwaltung unter *Einstellungen*. Nido fragt zweimal am Tag bei GitHub nach einer neuen Version (abschaltbar) und installiert sie per Knopf oder nachts. Im Docker-Container übernimmt das der Update-Helfer aus `deploy/docker-compose.yml`, aus dem Quellcode `git` und `npm`. Vor jedem Update legt Nido eine Sicherung an.
+In der Verwaltung unter *Einstellungen*. Nido fragt zweimal am Tag bei GitHub nach einer neuen Version (abschaltbar) und installiert sie per Knopf oder nachts. Im Docker-Container übernimmt das der Update-Helfer aus `deploy/docker-compose.yml`, auf dem Mac `install.sh`, aus dem Quellcode `git` und `npm`. Vor jedem Update legt Nido eine Sicherung an.
 
 Push-Mitteilungen laufen über Web Push direkt vom Server zum Push-Dienst des Browsers, verschlüsselt und ohne Vermittler. Das braucht eine sichere Verbindung: `localhost`, Tailscale oder ein anderes gültiges Zertifikat. Auf dem iPhone geht es mit Nido als Web-App auf dem Home-Bildschirm.
 
@@ -153,4 +178,4 @@ In der Verwaltung unter *Speicher* stehen alle Nido-Geräte im Zuhause, jedes mi
 
 ## Stand
 
-Automatische Tests laufen durch. Docker, Tailscale, Nido Connect und echte Geräte sind noch nicht getestet. Platten und RAID sind nur mit nachgebauten Systemdateien getestet, noch nicht auf einem echten NAS.
+Automatische Tests laufen durch. Das Installationsskript ist auf einem Mac getestet, mit nachgeahmtem Download-Server. Der Docker-Weg darin lief nur mit nachgeahmtem Docker. Docker, Tailscale, Nido Connect und echte Geräte sind noch nicht getestet. Platten und RAID sind nur mit nachgebauten Systemdateien getestet, noch nicht auf einem echten NAS.

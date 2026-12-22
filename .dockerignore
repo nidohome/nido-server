@@ -1,9 +1,12 @@
 **/node_modules
 **/dist
 data
-deploy
+deploy/*
+!deploy/docker-compose.yml
 docs
 plugins
+themes
+web
 .git
 .github
 *.md

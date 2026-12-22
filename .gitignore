@@ -2,6 +2,8 @@ node_modules/
 dist/
 /data/
 /plugins/
+/themes/
+/web/
 deploy/data/
 deploy/storage/
 .env

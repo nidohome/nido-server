@@ -60,7 +60,7 @@ export async function startNido(over: Partial<Config> = {}) {
   const fleet = new Fleet(cfg, db, hub, link, machine), paused = photos.paused, themes = new Themes(cfg.themesDir, cfg.dataDir);
   photos.paused = () => paused() || machine.busy();
   if (mirror) mirror.busy = () => machine.busy();
-  // Der Server bringt nur die Verwaltung mit. Die anderen Web-Apps gibt es nur, wenn NIDO_WEB auf sie zeigt.
+  // Der Server bringt nur die Verwaltung mit. Die anderen Web-Apps gibt es, wenn sie unter web/ liegen oder NIDO_WEB auf sie zeigt.
   const web = [...['photos', 'files', 'media', ...(cfg.home ? ['control'] : [])].map((n) => ({ prefix: `/${n}/`, dir: join(cfg.webDir, n) })), ...(cfg.home ? [{ prefix: '/', dir: join(cfg.webDir, 'dashboard') }] : [])]
     .filter((a) => cfg.webDir && existsSync(join(a.dir, 'index.html')));
   hub.reach = () => ({ modules: [...(cfg.home ? ['home' as const] : []), ...(cfg.storage ? ['storage' as const] : [])], services: [...(cfg.home ? ['devices', 'connect'] : []), ...(cfg.storage || link.joined ? ['photos', 'files', 'media'] : [])], web: web.map((a) => a.prefix), link: link.state() });

@@ -30,10 +30,14 @@ COPY package.json ./
 COPY packages/shared packages/shared
 COPY server server
 COPY lang lang
-# Repo nido-plugins, kommt als zweiter Build-Kontext dazu (siehe deploy/docker-compose.yml)
+# Repo nido-plugins, kommt als zweiter Build-Kontext dazu (siehe deploy/bauen.yml)
 COPY --from=plugins . plugins
 # Repo nido-themes, ebenfalls als zweiter Build-Kontext
 COPY --from=themes . themes
+# Dashboard, Photos, Files, Media und Control, fertig gebaut in nido-app-desktop (npm run web)
+COPY --from=webapps . web
+# Holt sich deploy/install.sh beim Installieren aus dem Image
+COPY deploy/docker-compose.yml deploy/docker-compose.yml
 COPY --from=web /nido/admin/dist admin/dist
 VOLUME /data
 EXPOSE 8080 8443 8444 51820/udp

@@ -7,13 +7,8 @@ name: nido
 
 services:
   server:
-    image: ghcr.io/nidohome/nido-server:latest
-    # Zum Selberbauen muss nido-plugins neben nido-server liegen
-    build:
-      context: ..
-      additional_contexts:
-        plugins: ../../nido-plugins
-        themes: ../../nido-themes
+    # Selberbauen: siehe bauen.yml
+    image: ghcr.io/nidohome/nido-server:${NIDO_VERSION:-latest}
     restart: unless-stopped
     network_mode: host
     cap_drop: [ALL]

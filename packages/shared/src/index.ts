@@ -160,8 +160,8 @@ export interface UpdateState {
   config: UpdateConfig;
   /** Läuft gerade ein Update, steht hier der Schritt */
   job: { step: string; to: string } | null;
-  /** docker = mit Update-Helfer, git = aus dem Quellcode, manual = selbst ersetzen */
-  how: 'docker' | 'git' | 'manual';
+  /** docker = mit Update-Helfer, git = aus dem Quellcode, mac = mit install.sh auf dem Mac, manual = selbst ersetzen */
+  how: 'docker' | 'git' | 'mac' | 'manual';
   canInstall: boolean;
   /** Warum es nicht per Knopfdruck geht */
   reason: string;

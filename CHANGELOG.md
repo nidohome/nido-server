@@ -4,6 +4,15 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Installieren mit einem Befehl
+
+- Neues Skript `deploy/install.sh`: installiert, aktualisiert und entfernt Nido. Auf Linux und NAS mit Docker, auf dem Mac direkt, weil Docker dort keine Geräte im Heimnetz findet. Es spricht Deutsch und Englisch, prüft Port und Prüfsumme und lässt beim Entfernen die Daten liegen.
+- Mac-Paket mit eigenem Node.js, damit man nichts weiter installieren muss (`scripts/mac-paket.mjs`). Der Update-Knopf in der Verwaltung funktioniert damit auch auf dem Mac (`server/src/core/updates.ts`).
+- Dashboard, Photos, Files, Media und Control stecken jetzt im Docker-Image. Vorher war nur die Verwaltung drin (`Dockerfile`, `server/src/core/config.ts`).
+- Der Bau bei GitHub holt jetzt auch nido-themes und nido-app-desktop, ohne die er gescheitert wäre. Er startet das Image zur Probe, bevor er es veröffentlicht (`.github/workflows/build.yml`).
+- Neue Versionen findet Nido auch, wenn das Repo privat ist: Dann schaut es beim öffentlichen Image nach (`server/src/core/updates.ts`).
+- Jede Installation bekommt einen eigenen Schlüssel für den Update-Helfer. Selberbauen steht jetzt getrennt in `deploy/bauen.yml`.
+
 ## 2026-12-21 · Nido AI mit echtem Modell getestet
 
 - Getestet mit echtem llama.cpp und Qwen3 1.7B auf einem Mac (Apple-Chip, 16 GB). Laden, Prüfsumme und Start klappen, Antworten kommen nach 2 bis 14 Sekunden.

@@ -14,12 +14,15 @@ const body = (r: IncomingMessage) => new Promise<Buffer>((ok) => { const p: Buff
 async function listen(handler: Parameters<typeof createServer>[1]) { const s = createServer(handler); await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok)); return { s, host: `127.0.0.1:${(s.address() as AddressInfo).port}` }; }
 
 // Nachgebautes GitHub, nachgebauter Update-Helfer und nachgebauter Push-Dienst
-let release: object = {}, helper: 'kein-neues-image' | 'ersetzt-container' = 'kein-neues-image', calls: string[] = [];
+let release: object | null = {}, helper: 'kein-neues-image' | 'ersetzt-container' = 'kein-neues-image', calls: string[] = [];
 const pushes: Array<{ headers: IncomingMessage['headers']; body: Buffer; path: string }> = [];
 let gone = false;
 let gh: Awaited<ReturnType<typeof listen>>, up: Awaited<ReturnType<typeof listen>>, ps: Awaited<ReturnType<typeof listen>>;
 before(async () => {
-  gh = await listen((_q, r) => { r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(release)); });
+  gh = await listen((q, r) => {
+    // Privates Repo: keine Releases sichtbar, die Versionen stehen beim Image
+    if (!release) { const o = q.url?.startsWith('/token') ? { token: 'abc' } : q.url?.includes('/tags/list') && q.headers.authorization === 'Bearer abc' ? { tags: ['latest', 'test', 'v9.9.0', 'v9.10.0', 'v9.2.0'] } : null; r.writeHead(o ? 200 : 404).end(JSON.stringify(o)); return; }
+    r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(release)); });
   up = await listen((q, r) => { calls.push(String(q.headers.authorization)); if (helper === 'ersetzt-container') { q.socket.destroy(); return; } r.writeHead(200).end(); });
   ps = await listen(async (q, r) => { pushes.push({ headers: q.headers, body: await body(q), path: q.url || '' }); r.writeHead(gone && q.url === '/weg' ? 410 : 201).end(); });
   Object.assign(process.env, { NIDO_UPDATE_URL: `http://${gh.host}/latest`, NIDO_UPDATER_URL: `http://${up.host}/v1/update`, NIDO_UPDATER_TOKEN: 'geheim', NIDO_PUSH_HOSTS: ps.host });
@@ -44,6 +47,10 @@ test('Updates: finden, einmal melden, per Knopf über den Helfer installieren, n
     st = await admin.ok('POST', '/api/update/check', {}); await admin.ok('POST', '/api/update/check', {});
     assert.equal(st.available, true); assert.equal(st.latest.version, '9.0.0'); assert.equal(st.latest.notes, '- Alles neu');
     assert.equal(s.hub.notifications().filter((n) => n.text.includes('Nido 9.0.0 ist da')).length, 1, 'Nur einmal melden');
+
+    const vorher = release; release = null; process.env.NIDO_REGISTRY = `http://${gh.host}`;
+    st = await admin.ok('POST', '/api/update/check', {}); assert.equal(st.latest.version, '9.10.0'); assert.equal(st.error, '');
+    release = vorher; delete process.env.NIDO_REGISTRY; await admin.ok('POST', '/api/update/check', {});
 
     // Der Helfer findet kein neues Image: Nido läuft weiter und sagt warum
     await admin.ok('POST', '/api/update/install', {});

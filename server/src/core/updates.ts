@@ -12,6 +12,20 @@ import { bad, errText } from './util.ts';
 const run = promisify(execFile);
 /** Neue Versionen kommen als Release auf GitHub. Gefragt wird nur dort, nicht bei einem Server von Nido. */
 const source = () => process.env.NIDO_UPDATE_URL || 'https://api.github.com/repos/nidohome/nido-server/releases/latest';
+/** Solange das Repo privat ist, sieht niemand die Releases. Die Versionen stehen auch öffentlich beim Image. */
+const registry = () => process.env.NIDO_REGISTRY || 'https://ghcr.io';
+async function fromImage() {
+  const repo = 'nidohome/nido-server', none = new Error('Es gibt noch keine veröffentlichte Version');
+  const a = await fetch(`${registry()}/token?service=ghcr.io&scope=repository:${repo}:pull`, { signal: AbortSignal.timeout(10000) });
+  if (!a.ok) throw none;
+  const { token } = await a.json() as { token?: string };
+  const r = await fetch(`${registry()}/v2/${repo}/tags/list?n=1000`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw none;
+  const tags = ((await r.json() as { tags?: string[] }).tags || []).filter((x) => /^v\d+\.\d+\.\d+$/.test(x));
+  if (!tags.length) throw none;
+  const tag = tags.reduce((x, y) => (newer(y, x) ? y : x));
+  return { tag_name: tag, name: `Nido ${tag.slice(1)}` };
+}
 const DEFAULTS: UpdateConfig = { check: true, auto: false, hour: 4 };
 const EVERY = 12 * 3600000;
 export const newer = (a: string, b: string) => { const p = (v: string) => v.replace(/^v/, '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0); const x = p(a), y = p(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
@@ -22,6 +36,7 @@ interface Pending { from: string; to: string; at: number }
 /**
  * Updates für den Server, auf Knopfdruck oder nachts von selbst.
  * - Docker: Der Helfer aus deploy/docker-compose.yml (Watchtower) holt das neue Image und startet den Container neu.
+ * - Mac: install.sh lädt das neue Paket, launchd startet Nido neu.
  * - Aus dem Quellcode (git): neue Version auschecken, bauen, neu starten.
  * Vorher legt Nido immer eine Sicherung an. Daten, Fotos und Einstellungen bleiben, wo sie sind.
  */
@@ -45,6 +60,7 @@ export class Updates {
     if (process.env.NIDO_UPDATER_URL && process.env.NIDO_UPDATER_TOKEN) return { how: 'docker', canInstall: true, reason: '' };
     if (existsSync('/.dockerenv')) return { how: 'docker', canInstall: false, reason: 'Für Updates per Knopfdruck fehlt der Update-Helfer. Er steht in der aktuellen docker-compose.yml, einmal übernehmen und neu starten.' };
     if (existsSync(join(this.cfg.root, '.git'))) return { how: 'git', canInstall: true, reason: '' };
+    if (process.env.NIDO_DIR && existsSync(join(this.cfg.root, 'install.sh'))) return { how: 'mac', canInstall: true, reason: '' };
     return { how: 'manual', canInstall: false, reason: 'Diese Installation kann sich nicht selbst erneuern. Lade die neue Version herunter und ersetze den Ordner, deine Daten bleiben.' };
   }
   status(): UpdateState {
@@ -55,9 +71,8 @@ export class Updates {
   async check() {
     try {
       const r = await fetch(source(), { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Nido-Server' }, signal: AbortSignal.timeout(10000) });
-      if (r.status === 404) throw new Error('Es gibt noch keine veröffentlichte Version');
-      if (!r.ok) throw new Error(`GitHub antwortet mit ${r.status}`);
-      const j = await r.json() as { tag_name?: string; name?: string; body?: string; html_url?: string; published_at?: string; draft?: boolean; prerelease?: boolean };
+      if (!r.ok && r.status !== 404) throw new Error(`GitHub antwortet mit ${r.status}`);
+      const j = (r.ok ? await r.json() : await fromImage()) as { tag_name?: string; name?: string; body?: string; html_url?: string; published_at?: string; draft?: boolean; prerelease?: boolean };
       if (!j.tag_name || j.draft || j.prerelease) throw new Error('Keine fertige Version gefunden');
       const latest = { version: j.tag_name.replace(/^v/, ''), name: j.name || j.tag_name, notes: String(j.body || '').slice(0, 8000), url: j.html_url || '', at: j.published_at ? Date.parse(j.published_at) : 0 };
       this.save({ checkedAt: Date.now(), latest, error: '' });
@@ -81,7 +96,7 @@ export class Updates {
       try {
         this.backup();
         this.db.set('update.pending', { from: VERSION, to, at: Date.now() } satisfies Pending);
-        if (st.how === 'docker') await this.viaDocker(to); else await this.viaGit(to);
+        if (st.how === 'docker') await this.viaDocker(to); else if (st.how === 'mac') await this.viaMac(to); else await this.viaGit(to);
       } catch (e) {
         this.db.set('update.pending', null); this.job = null;
         this.hub.notify('warn', `Das Update auf ${to} hat nicht geklappt: ${errText(e)}. Nido läuft weiter mit ${VERSION}.`);
@@ -100,6 +115,13 @@ export class Updates {
     if (r && !r.ok) throw new Error(r.status === 401 ? 'Der Update-Helfer kennt den Schlüssel nicht' : `Der Update-Helfer antwortet mit ${r.status}`);
     // Kam die Antwort, hat der Helfer kein neueres Image gefunden. Dann ist es bei GitHub noch nicht fertig gebaut.
     if (r) throw new Error('Das neue Image ist noch nicht fertig. Versuch es in einer halben Stunde noch einmal');
+  }
+  private async viaMac(to: string) {
+    this.job = { step: 'Herunterladen', to }; this.changed();
+    // Das Skript prüft die Prüfsumme und stellt erst ganz am Ende auf die neue Version um
+    await run('/bin/sh', [join(this.cfg.root, 'install.sh'), '--update', `--version=v${to}`], { timeout: 30 * 60000 }).catch((e: { stderr?: string }) => { throw new Error(e.stderr?.trim().split('\n').at(-1)?.replace(/^(Fehler|Error): /, '') || errText(e)); });
+    this.job = { step: 'Neu starten', to }; this.changed();
+    setTimeout(() => this.restart(), 500);
   }
   private async viaGit(to: string) {
     const cwd = this.cfg.root, git = (...a: string[]) => run('git', a, { cwd, timeout: 120000 });

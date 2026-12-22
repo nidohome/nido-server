@@ -4,7 +4,7 @@ import { CloudDownload, RefreshCw } from 'lucide-react';
 import type { UpdateState } from '@nido/shared';
 import { Button, Confirm, Toggle, attempt, nido, useFetch, when } from '@nido/ui';
 
-const HOW: Record<UpdateState['how'], string> = { docker: t('Docker mit Update-Helfer'), git: t('aus dem Quellcode'), manual: t('von Hand installiert') };
+const HOW: Record<UpdateState['how'], string> = { docker: t('Docker mit Update-Helfer'), git: t('aus dem Quellcode'), mac: t('auf dem Mac installiert'), manual: t('von Hand installiert') };
 /** Karte „Updates“ in den Einstellungen */
 export function UpdateCard() {
   const { data, refresh } = useFetch<UpdateState>('/api/update', ['update']), [ask, setAsk] = useState(false);
