@@ -16,6 +16,8 @@ export const lang: Lang = deviceLang() ?? pickLang(read(HOME), typeof navigator 
 const BUNDLED: Record<string, Dict[]> = { en: [uiEn] };
 export const words = new Words(lang, ...(BUNDLED[lang] || []));
 nido.lang = lang;
+// Für Vorleseprogramme und für Themes mit eigenen Worten: html[lang="en"]
+if (typeof document !== 'undefined') document.documentElement.lang = lang;
 /** Für Datum und Zahlen: die Schreibweise des Browsers, wenn sie zur Sprache passt */
 export const locale = typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith(lang) ? navigator.language : lang === 'en' ? 'en-US' : 'de-DE';
 /** Text übersetzen: t('Gerät entfernen'), t('{0} Geräte', n) */

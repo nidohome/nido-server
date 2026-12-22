@@ -4,6 +4,11 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Seiten nennen ihre Sprache
+
+- Das `lang` am `<html>`-Element folgt der gewählten Sprache (`packages/ui/src/lang.ts`). Vorleseprogramme sprechen dadurch richtig aus, und
+  Themes können eigene Worte mit `html[lang="en"]` übersetzen.
+
 ## 2026-12-22 · Einrichtung mit Auftritt
 
 - Beim ersten Start entsteht das Nido-Zeichen, rückt zur Seite, und der Name gleitet heraus. Danach wandert das Logo klein nach oben und
