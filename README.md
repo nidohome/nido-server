@@ -179,3 +179,7 @@ In der Verwaltung unter *Speicher* stehen alle Nido-Geräte im Zuhause, jedes mi
 ## Stand
 
 Automatische Tests laufen durch. Das Installationsskript ist auf einem Mac getestet, mit nachgeahmtem Download-Server. Der Docker-Weg darin lief nur mit nachgeahmtem Docker. Docker, Tailscale, Nido Connect und echte Geräte sind noch nicht getestet. Platten und RAID sind nur mit nachgebauten Systemdateien getestet, noch nicht auf einem echten NAS.
+
+## Lizenz
+
+[AGPL-3.0](LICENSE), © 2026 Mio und Sandro. Jeder darf Nido nutzen, ändern und weitergeben. Wer eine geänderte Fassung weitergibt oder für andere betreibt, muss seinen Code ebenfalls offenlegen. Fremde Bausteine behalten ihre eigene Lizenz. Name und Logo gehören nicht dazu.

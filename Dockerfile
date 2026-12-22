@@ -26,7 +26,7 @@ WORKDIR /nido
 ENV NODE_ENV=production NIDO_DATA=/data
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/
 COPY --from=prod /nido/node_modules node_modules
-COPY package.json ./
+COPY package.json LICENSE ./
 COPY packages/shared packages/shared
 COPY server server
 COPY lang lang

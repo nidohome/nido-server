@@ -4,6 +4,10 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Lizenz AGPL-3.0
+
+- Nido steht jetzt unter der AGPL-3.0 (`LICENSE`), sie liegt auch im Docker-Image und im Mac-Paket.
+
 ## 2026-12-22 · Bau auf GitHub läuft wieder durch
 
 - Der Bluetooth-Test findet nido-plugins jetzt auch im GitHub-Bau, wo das Repo im Ordner `plugins/` liegt.

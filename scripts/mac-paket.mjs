@@ -40,6 +40,8 @@ try {
     execFileSync('tar', ['-xzf', 'node.tgz', '--strip-components=1', `${name}/bin/node`, `${name}/LICENSE`], { cwd: out });
     cpSync(join(out, 'LICENSE'), join(out, 'bin/LICENSE')); rmSync(join(out, 'LICENSE')); rmSync(join(out, 'node.tgz'));
   }
+  // Erst jetzt, die Lizenz von Node.js lag eben noch unter demselben Namen
+  cpSync(join(root, 'LICENSE'), join(out, 'LICENSE'));
   chmodSync(join(out, 'bin/node'), 0o755);
   mkdirSync(join(root, 'dist'), { recursive: true });
   const file = join(root, `dist/nido-mac-${arch}.tar.gz`);
