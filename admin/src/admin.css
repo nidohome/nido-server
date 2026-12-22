@@ -6,7 +6,7 @@
 .sec { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 8px; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; } .head > p { flex: 1 1 260px; max-width: 60ch; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
-.plain { text-align: left; min-width: 0; } .setup { width: 100%; max-width: 420px; animation: up 0.5s var(--ease); }
+.plain { text-align: left; min-width: 0; }
 .input.short { width: auto; min-height: 40px; padding: 6px 12px; } .rooms { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; } .rooms legend { margin-bottom: 8px; padding: 0; }
 .part { padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; } .sheet .part { margin: 0; } .rule { display: flex; gap: 10px; align-items: flex-start; } .rule .grow { display: flex; flex-direction: column; gap: 8px; }
 .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; } .days button { min-height: 40px; border-radius: 12px; background: var(--card); color: var(--faint); font-size: 13px; font-weight: 600; } .days button[aria-pressed='true'] { background: rgba(255, 179, 103, 0.22); color: #ffd3a4; }
@@ -37,3 +37,34 @@ textarea.code { font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; tab-si
 .tunnel-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; padding: 12px 14px; border-radius: 14px; text-align: left; background: var(--card-2); border: 1.5px solid transparent; }
 .tunnel-opt.on { border-color: var(--accent); }
 .tunnel-opt:disabled { opacity: .5; }
+
+/* Einrichtung beim ersten Start */
+.welcome { min-height: 100dvh; display: grid; place-items: center; padding: calc(24px + var(--safe-t)) 24px calc(24px + var(--safe-b)); overflow: hidden; }
+.welcome-in { width: 100%; display: flex; flex-direction: column; align-items: center; }
+.entrance { display: block; width: min(560px, 100%); height: auto; aspect-ratio: 152 / 65; transition: width 0.8s var(--ease); } .asking .entrance { width: 150px; } .asking .welcome-in { min-height: min(640px, 80dvh); }
+.hello { width: 100%; max-width: 420px; text-align: center; margin-top: 12px; } .hello > * { animation: up 0.7s 2.35s var(--ease) both; } .hello > :nth-child(2) { animation-delay: 2.45s; } .hello > :nth-child(3) { animation-delay: 2.6s; margin-top: 14px; } .hello > :nth-child(4) { animation-delay: 2.8s; }
+.hello.still > * { animation-delay: 0s; }
+.lang { display: inline-flex; align-items: center; justify-content: center; gap: 8px; align-self: center; } .lang select { min-height: 44px; border: 0; background: none; color: inherit; cursor: pointer; } .lang option { background: #1b181f; color: #f6f3ee; }
+.setup { width: 100%; max-width: 420px; margin-top: 22px; animation: step 0.55s var(--ease) both; } .setup h1 { font-size: clamp(32px, 5vw, 42px); }
+.dashes { display: flex; gap: 6px; } .dashes i { flex: 1; height: 4px; border-radius: 9px; background: var(--card-2); } .dashes i.on { background: var(--accent); }
+.demo-note { position: fixed; z-index: 5; top: calc(14px + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+.end { text-align: center; } .end-text { max-width: 560px; text-wrap: balance; animation: up 0.6s var(--ease) both; } .lights.on ~ .end-text { animation-delay: 1.1s; } .end-go { max-width: 420px; margin-top: 30px; animation: up 0.6s 1.5s var(--ease) both; }
+@keyframes step { from { opacity: 0; transform: translateX(28px); } }
+
+.en-draw { stroke-dasharray: 1.02; animation: en-draw 0.7s cubic-bezier(0.6, 0, 0.2, 1) both; } .en-draw.late { animation-duration: 0.45s; animation-delay: 0.75s; }
+.en-dot { transform-origin: 28px 32px; animation: en-dot 0.45s cubic-bezier(0.3, 1.6, 0.6, 1) 0.5s both, en-hop 0.5s cubic-bezier(0.4, 0, 0.4, 1) 2.35s; }
+.en-side { animation: en-side 0.85s cubic-bezier(0.65, 0, 0.15, 1) 1.35s both; } .en-size { transform-origin: 28px 28px; animation: en-size 0.85s cubic-bezier(0.65, 0, 0.15, 1) 1.35s both; }
+.en-letter { animation: en-letter 0.85s cubic-bezier(0.4, 0, 0.1, 1) 1.59s both; } .en-letter.i { animation-delay: 1.54s; } .en-letter.d { animation-delay: 1.49s; } .en-letter.o { animation-delay: 1.44s; }
+.entrance.still * { animation: none; }
+@keyframes en-draw { 0% { stroke-dashoffset: 1.02; opacity: 0; } 1% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } } @keyframes en-dot { from { transform: scale(0); } to { transform: none; } }
+@keyframes en-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-6px); } 75% { transform: translateY(1px); } }
+@keyframes en-side { from { transform: translateX(43px); } to { transform: none; } } @keyframes en-size { from { transform: scale(1.4); } to { transform: none; } } @keyframes en-letter { from { transform: translateX(-86px); } to { transform: none; } }
+
+.lights { width: min(260px, 60vw); height: auto; aspect-ratio: 1; overflow: visible; --off: color-mix(in srgb, currentColor 20%, transparent); }
+.li-roof, .li-nest { stroke: var(--off); transition: stroke 0.7s ease-out 0.25s; } .li-nest { transition-delay: 0.45s; animation: li-nest 1.1s infinite; } .li-dot { fill: #e8a47c; animation: li-dot 1.1s infinite; }
+.li-glow { opacity: 0; transform-origin: 28px 32px; }
+.lights.on .li-roof { stroke: #e8a47c; } .lights.on .li-nest { stroke: currentColor; animation: none; } .lights.on .li-dot { animation: none; } .lights.on .li-glow { animation: li-glow 1.6s ease-out 0.1s both; }
+@keyframes li-dot { 0%, 100% { transform: translateY(-8px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); } 42% { transform: translateY(4.6px); animation-timing-function: ease-out; } 52% { transform: translateY(6.4px); animation-timing-function: ease-in; } 60% { transform: translateY(4.6px); animation-timing-function: cubic-bezier(0.1, 0.4, 0.5, 1); } }
+@keyframes li-nest { 0%, 42%, 72%, 100% { transform: none; } 52% { transform: translateY(1.8px); } 62% { transform: translateY(-0.6px); } }
+@keyframes li-glow { 0% { opacity: 0; transform: scale(0.2); } 45% { opacity: 0.9; transform: scale(1.1); } 100% { opacity: 0.4; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .welcome * { animation: none !important; transition: none !important; } .lights.on .li-glow { opacity: 0.4; } }

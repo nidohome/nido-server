@@ -4,6 +4,14 @@ Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
 
 ---
 
+## 2026-12-22 · Einrichtung mit Auftritt
+
+- Beim ersten Start entsteht das Nido-Zeichen, rückt zur Seite, und der Name gleitet heraus. Danach wandert das Logo klein nach oben und
+  drei kurze Schritte folgen. Zum Schluss geht im Logo das Licht an (`admin/src/setup.tsx`, `admin/src/intro.tsx`, `admin/src/admin.css`).
+- Die Sprache lässt sich schon auf dem ersten Bildschirm wählen.
+- Die Einrichtung gibt es auch als Demo: in der Verwaltung unter Einstellungen, „Einrichtung ansehen“, oder direkt unter
+  `/admin/?einrichtung`. Sie schickt nichts an den Server und ändert nichts (`admin/src/main.tsx`).
+
 ## 2026-12-22 · Tresor für Nido Passwords
 
 - Neue Schnittstelle `/api/passwords`: Der Server bewahrt je Konto einen verschlüsselten Tresor auf und gleicht ihn zwischen Geräten ab. Er

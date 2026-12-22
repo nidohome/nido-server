@@ -1,7 +1,7 @@
 import './i18n';
 import { t, tr } from '@nido/ui';
 import { useEffect, useState } from 'react';
-import { Archive, Boxes, BrainCircuit, Check, ChevronLeft, ChevronRight, CircleDashed, Download, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Palette, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
+import { Archive, Boxes, BrainCircuit, Check, ChevronLeft, ChevronRight, CircleDashed, Download, FolderPlus, Gauge, Globe, HardDrive, Home, Lightbulb, Link2, Palette, Play, Plus, Puzzle, RotateCcw, ScrollText, Search, Settings2, Star, Trash2, Users, Workflow, type LucideIcon } from 'lucide-react';
 import type { PhotoBackup, DirectState, TailnetState, AuditEntry, NidoDevice, Room, StorageSource } from '@nido/shared';
 import { Button, Confirm, Empty, Field, FolderPick, FormatCard, Gate, LanguageCard, Logo, PushCard, Sheet, Toggle, TopBar, attempt, mount, nido, size, stamp, toast, useFetch, useNido, when } from '@nido/ui';
 import { Automations } from './automations';
@@ -138,6 +138,7 @@ function SettingsPage() {
   return <div className="stack"><UpdateCard /><LanguageCard home /><FormatCard /><PushCard /><div className="card stack"><Field label={t('Name des Zuhauses')}><input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></Field><Button disabled={!name.trim() || name === s.homeName} onClick={() => attempt(() => nido.patch('/api/settings', { homeName: name }), t('Gespeichert'))}>{t('Speichern')}</Button></div>
     {snap!.modules.includes('home') && <><div className="card"><PlacePicker value={s.city} onPick={(p) => void attempt(() => nido.patch('/api/settings', p), t('Ort ist jetzt {0}', p.city))} /></div>
     <div className="card stack"><Field label={t('Adresse des Plugin-Stores')} hint={t('Nur nötig, wenn du einen eigenen Store betreibst')}><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} /></Field><Button disabled={url === s.storeUrl} onClick={() => attempt(() => nido.patch('/api/settings', { storeUrl: url }), t('Gespeichert'))}>{t('Speichern')}</Button></div></>}
+    <div className="card row wrap"><div className="grow" style={{ minWidth: 200 }}><h3>{t('Einrichtung ansehen')}</h3><p className="small dim">{t('Der erste Start als Demo, mit Auftritt. An deinem Zuhause ändert sich nichts.')}</p></div><a className="btn" href="?einrichtung"><Play size={17} />{t('Abspielen')}</a></div>
     <p className="small faint"><Boxes size={13} style={{ verticalAlign: -2 }} />{' '}{t('Nido Server {0}. Nido sendet keine Nutzungsdaten.', info?.version)}</p></div>;
 }
 
@@ -150,4 +151,6 @@ function App() {
     <main className="admin" key={page}>{page !== 'start' && <button className="backline" onClick={() => go('start')}><ChevronLeft size={18} />{t('Verwaltung')}</button>}<TopBar title={page === 'start' ? t('Verwaltung') : ALL.find((n) => n[0] === page)![1]} />
       {{ start: () => <Start go={go} />, devices: () => <Devices go={go} />, people: () => <People />, automations: () => <Automations />, plugins: () => <Plugins />, themes: () => <ThemesPage />, ai: () => <AiPage />, storage: () => <StoragePage />, link: () => <LinkPage />, connect: () => <AwayPage />, backups: () => <Backups />, log: () => <Log />, settings: () => <SettingsPage /> }[page]()}</main></div>;
 }
-mount(<Gate need="admin" setup={<Setup onDone={() => { location.hash = 'start'; }} />}><App /></Gate>);
+// /admin/?einrichtung zeigt die Einrichtung als Demo. Sie fragt den Server nichts und ändert nichts.
+const demo = new URLSearchParams(location.search).has('einrichtung');
+mount(demo ? <Setup demo onDone={() => { location.href = `${location.pathname}#settings`; }} /> : <Gate need="admin" setup={<Setup onDone={() => { location.hash = 'start'; }} />}><App /></Gate>);
