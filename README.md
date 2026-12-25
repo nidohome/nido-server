@@ -180,6 +180,10 @@ The admin area shows all Nido devices in your home under *Storage*, each with it
 
 The automated tests pass. The install script was tested on a Mac with a simulated download server, and its Docker path only with a simulated Docker. Docker, Tailscale, Nido Connect and real devices are not tested yet. Disks and RAID were only tested with recreated system files, not on a real NAS.
 
+## Contributing
+
+Bug reports, plugins, themes, code and test reports are welcome. The [contributing guide](https://github.com/nidohome/.github/blob/main/CONTRIBUTING.md) shows how to start, and you can reach us on [Discord](https://discord.gg/mFAbaxENmp).
+
 ## License
 
 [AGPL-3.0](LICENSE), © 2026 Mio and Sandro. Anyone may use, change and share Nido. If you share a modified version or run it for others, you have to publish your code too. Third-party components keep their own licenses. The name and logo are not included.

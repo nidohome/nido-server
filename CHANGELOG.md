@@ -7,6 +7,7 @@ What changed, why and in which file. Newest entries first. Entries before 2026-1
 - README, GitHub workflow and package description are in English now, with an English screenshot (`docs/images/admin.jpg`).
 - Renamed: `deploy/bauen.yml` → `deploy/build.yml`, `deploy/Nido Server starten.cmd` → `deploy/Start Nido Server.cmd`,
   `scripts/mac-paket.mjs` → `scripts/mac-package.mjs`, `docs/bilder` → `docs/images`. If you build with Docker Compose, use the new file name.
+- The README links to the contributing guide.
 
 ## 2026-12-22 · Lizenz AGPL-3.0
 
