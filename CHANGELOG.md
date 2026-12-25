@@ -8,6 +8,7 @@ What changed, why and in which file. Newest entries first. Entries before 2026-1
 - Renamed: `deploy/bauen.yml` → `deploy/build.yml`, `deploy/Nido Server starten.cmd` → `deploy/Start Nido Server.cmd`,
   `scripts/mac-paket.mjs` → `scripts/mac-package.mjs`, `docs/bilder` → `docs/images`. If you build with Docker Compose, use the new file name.
 - The README links to the contributing guide.
+- Releasing no longer needs a GitHub token, because the sibling repos are public.
 
 ## 2026-12-22 · Lizenz AGPL-3.0
 

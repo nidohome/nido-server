@@ -142,10 +142,9 @@ For the first two the server forwards traffic (Linux, `iptables`, `ip_forward` h
 
 ## Releasing
 
-1. While nido-plugins, nido-themes and nido-app-desktop are private, add a GitHub token with read access to them as the secret `NIDO_REPOS_TOKEN`.
-2. Set `VERSION` in `server/src/core/config.ts` and push a matching tag, for example `v0.1.0`. GitHub tests, builds and starts the image once as a trial. After that the image `nido-server` and the Mac package `nido-mac` are on ghcr.io.
-3. The first time, make both packages public on GitHub. They contain the server's source code, readable for everyone, even if the repo stays private.
-4. Copy `deploy/install.sh` to the nido-website repo so it is available at `nidohome.org/install.sh`.
+1. Set `VERSION` in `server/src/core/config.ts` and push a matching tag, for example `v0.1.0`. GitHub tests, builds and starts the image once as a trial. After that the image `nido-server` and the Mac package `nido-mac` are on ghcr.io.
+2. The first time, make both packages public on GitHub.
+3. Copy `deploy/install.sh` to the website so it is available at `nidohome.org/install.sh`.
 
 ## Updates and notifications
 
