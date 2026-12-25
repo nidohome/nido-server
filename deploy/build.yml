@@ -1,0 +1,11 @@
+# Build from source. nido-plugins, nido-themes and nido-app-desktop have to sit next to nido-server,
+# and "npm run web" has to have run once in nido-app-desktop.
+#   docker compose -f docker-compose.yml -f build.yml up -d --build
+services:
+  server:
+    build:
+      context: ..
+      additional_contexts:
+        plugins: ../../nido-plugins
+        themes: ../../nido-themes
+        webapps: ../../nido-app-desktop/web

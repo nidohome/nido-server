@@ -1,6 +1,6 @@
 name: Nido Server
 
-# Eine neue Version: VERSION in server/src/core/config.ts erhöhen, dann ein Tag wie v0.1.0 pushen.
+# New version: raise VERSION in server/src/core/config.ts, then push a tag like v0.1.0.
 on:
   push:
     branches: [main]
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  # Solange die Nachbar-Repos privat sind, braucht es ein Token mit Lesezugriff auf nido-plugins, nido-themes und nido-app-desktop
+  # While the sibling repos are private, this needs a token with read access to nido-plugins, nido-themes and nido-app-desktop
   REPOS_TOKEN: ${{ secrets.NIDO_REPOS_TOKEN || secrets.NIDO_PLUGINS_TOKEN || github.token }}
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
         with: { repository: nidohome/nido-themes, path: themes, token: "${{ env.REPOS_TOKEN }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
-      - name: Tag und Version müssen gleich sein
+      - name: Tag and version must match
         if: startsWith(github.ref, 'refs/tags/v')
         run: grep -qF "VERSION = '${GITHUB_REF_NAME#v}'" server/src/core/config.ts
       - run: sh -n deploy/install.sh && shellcheck -S error deploy/install.sh
@@ -35,7 +35,7 @@ jobs:
       - run: npm run build
       - run: npm test
 
-  # Dashboard, Photos, Files, Media und Control
+  # Dashboard, Photos, Files, Media and Control
   webapps:
     runs-on: ubuntu-latest
     steps:
@@ -60,11 +60,11 @@ jobs:
         with: { repository: nidohome/nido-themes, path: themes, token: "${{ env.REPOS_TOKEN }}" }
       - uses: actions/download-artifact@v4
         with: { name: webapps, path: web }
-      # Das Image kann jeder herunterladen, die Versionsgeschichte der Repos gehört nicht hinein
+      # Anyone can download the image, the git history of the repos does not belong in it
       - run: rm -rf plugins/.git themes/.git
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      # Erst bauen und wirklich starten, dann veröffentlichen
+      # Build and actually start it first, then publish
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -74,7 +74,7 @@ jobs:
             webapps=./web
           load: true
           tags: ghcr.io/nidohome/nido-server:latest
-      - name: Installieren wie auf einem NAS
+      - name: Install it like on a NAS
         run: |
           docker run --rm --entrypoint cat ghcr.io/nidohome/nido-server:latest /nido/deploy/docker-compose.yml | diff - deploy/docker-compose.yml
           docker run -d --name probe -p 8080:8080 ghcr.io/nidohome/nido-server:latest
@@ -101,7 +101,7 @@ jobs:
             ghcr.io/nidohome/nido-server:latest
             ghcr.io/nidohome/nido-server:${{ github.ref_name }}
 
-  # Paket für den Mac, liegt wie das Image öffentlich bei ghcr.io
+  # Package for the Mac, public on ghcr.io like the image
   mac:
     needs: [test, webapps]
     runs-on: ubuntu-latest
@@ -118,7 +118,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: node scripts/mac-paket.mjs arm64 && node scripts/mac-paket.mjs x64
+      - run: node scripts/mac-package.mjs arm64 && node scripts/mac-package.mjs x64
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: oras-project/setup-oras@v1
       - if: startsWith(github.ref, 'refs/tags/v')

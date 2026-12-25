@@ -1,8 +1,12 @@
 # Changelog
 
-Was geändert wurde, warum und in welcher Datei. Neueste Einträge stehen oben.
+What changed, why and in which file. Newest entries first. Entries before 2026-12-25 are in German.
 
----
+## 2026-12-25 · Repository in English
+
+- README, GitHub workflow and package description are in English now, with an English screenshot (`docs/images/admin.jpg`).
+- Renamed: `deploy/bauen.yml` → `deploy/build.yml`, `deploy/Nido Server starten.cmd` → `deploy/Start Nido Server.cmd`,
+  `scripts/mac-paket.mjs` → `scripts/mac-package.mjs`, `docs/bilder` → `docs/images`. If you build with Docker Compose, use the new file name.
 
 ## 2026-12-22 · Lizenz AGPL-3.0
 

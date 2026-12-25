@@ -1,6 +1,6 @@
 // Baut das Mac-Paket für deploy/install.sh: Nido mit allem, was es braucht, auch Node.js. Läuft auf Linux und Mac.
-//   node scripts/mac-paket.mjs arm64          → dist/nido-mac-arm64.tar.gz
-//   node scripts/mac-paket.mjs x64
+//   node scripts/mac-package.mjs arm64          → dist/nido-mac-arm64.tar.gz
+//   node scripts/mac-package.mjs x64
 // Vorher: npm run build, und nido-app-desktop mit „npm run web“ bauen.
 // NIDO_NODE_BIN=/pfad/node nimmt ein vorhandenes Node.js, statt es von nodejs.org zu laden.
 import { execFileSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
 const arch = process.argv[2];
-if (!['arm64', 'x64'].includes(arch)) throw new Error('Aufruf: node scripts/mac-paket.mjs arm64|x64');
+if (!['arm64', 'x64'].includes(arch)) throw new Error('Aufruf: node scripts/mac-package.mjs arm64|x64');
 const root = resolve(import.meta.dirname, '..');
 // Im GitHub-Bau liegen die Nachbar-Repos im Ordner, beim Entwickeln daneben
 const near = (name, repo) => [join(root, name), join(root, '..', repo)].find((p) => existsSync(p));

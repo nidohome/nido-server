@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "license": "AGPL-3.0-only",
   "private": true,
-  "description": "Nido Server: Geräte, Fotos, Dateien und Medien. Selbst gehostet.",
+  "description": "Nido Server: devices, photos, files and media. Self-hosted.",
   "type": "module",
   "workspaces": [
     "packages/*",

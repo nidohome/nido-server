@@ -7,7 +7,7 @@ name: nido
 
 services:
   server:
-    # Selberbauen: siehe bauen.yml
+    # Selberbauen: siehe build.yml
     image: ghcr.io/nidohome/nido-server:${NIDO_VERSION:-latest}
     restart: unless-stopped
     network_mode: host

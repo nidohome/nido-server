@@ -1,185 +1,185 @@
 # Nido Server
 
-Die Zentrale von Nido. Läuft per Docker zu Hause, zum Beispiel auf einem NAS oder Mini-PC, und kümmert sich um Geräte, Räume, Szenen, Abläufe, Fotos, Dateien und Medien. Keine Cloud, kein Konto bei uns.
+The heart of Nido. It runs at home, for example on a NAS, a mini PC or a Mac, and takes care of devices, rooms, scenes, routines, photos, files and media. No cloud, no account with us.
 
-Eingerichtet wird er im Browser über die Verwaltung. Die Apps liegen in eigenen Repos und reden über die API mit dem Server.
+You set it up in the browser, in the admin area. The apps live in their own repos and talk to the server through its API.
 
-![Verwaltung](docs/bilder/verwaltung.png)
+![Admin area](docs/images/admin.jpg)
 
-## Installieren
+## Install
 
 ```
 curl -fsSL https://nidohome.org/install.sh | sh
 ```
 
-**Der Befehl geht erst, wenn die erste Version veröffentlicht ist** (siehe [Veröffentlichen](#veröffentlichen)). Noch einmal ausgeführt, aktualisiert er Nido.
+**This command works once the first version is released** (see [Releasing](#releasing)). Run it again later to update Nido.
 
-| Gerät | So läuft Nido dort |
+| Device | How Nido runs there |
 | --- | --- |
-| Linux, NAS | Mit Docker. Fehlt Docker, bietet das Skript die Installation an, auf einem Synology-NAS verweist es auf „Container Manager“. Liegt in `~/nido`, als root in `/opt/nido`, bei Synology in `/volume1/docker/nido`. |
-| Mac | Direkt, ohne Docker und ohne Adminrechte. Node.js steckt im Paket. Startet mit der Anmeldung von selbst. Liegt in `~/Library/Application Support/Nido`. |
+| Linux, NAS | With Docker. If Docker is missing, the script offers to install it; on a Synology NAS it points you to "Container Manager". Lives in `~/nido`, as root in `/opt/nido`, on Synology in `/volume1/docker/nido`. |
+| Mac | Directly, without Docker and without admin rights. Node.js is included. Starts when you log in. Lives in `~/Library/Application Support/Nido`. |
 
-Optionen kommen hinter `sh -s --`, zum Beispiel `… | sh -s -- --port=8090 --storage=/mnt/platte`. Alle zeigt `--help`, `--remove` entfernt Nido und lässt die Daten liegen.
+Options go after `sh -s --`, for example `… | sh -s -- --port=8090 --storage=/mnt/disk`. `--help` lists all of them, `--remove` removes Nido and keeps your data.
 
-## Aus dem Quellcode starten
+## Run from source
 
-Diese Repos müssen nebeneinander liegen:
+These repos have to sit next to each other:
 
 ```
 nidohome/
 ├── nido-server/
 ├── nido-plugins/
 ├── nido-themes/
-└── nido-app-desktop/     Dashboard und Web-Apps, einmal „npm run web“
+└── nido-app-desktop/     dashboard and web apps, run "npm ci" and "npm run web" once
 ```
 
-**Mit Docker:**
+**With Docker:**
 
 ```
 cd deploy
-docker compose -f docker-compose.yml -f bauen.yml up -d --build
+docker compose -f docker-compose.yml -f build.yml up -d --build
 ```
 
-**Ohne Docker** (braucht [Node.js 24](https://nodejs.org)):
+**Without Docker** (needs [Node.js 24](https://nodejs.org)):
 
 ```
 npm ci --ignore-scripts
 npm run build
-npm start
+NIDO_WEB=../nido-app-desktop/web npm start
 ```
 
-Unter Windows geht auch ein Doppelklick auf `deploy/Nido Server starten.cmd`.
+On Windows you can also double-click `deploy/Start Nido Server.cmd`.
 
-Danach `http://localhost:8080` öffnen, im Heimnetz `http://nido.local:8080`. Ohne smarte Geräte hilft das Plugin „Demo“ zum Ausprobieren.
+Then open `http://localhost:8080`, or `http://nido.local:8080` from your home network. No smart devices yet? The "Simulator" plugin gives you made-up ones to try.
 
-## Aufbau
+## Structure
 
-| Ordner | Inhalt |
+| Folder | What it is |
 | --- | --- |
-| `server` | Der Server (Node.js, ohne Build-Schritt) |
-| `admin` | Die Verwaltung im Browser |
-| `packages/shared` | Typen der API, Verbindung zum Server |
-| `packages/ui` | Gemeinsame Bausteine für die Oberfläche (Verwaltung und Web-Apps) |
-| `deploy` | Installationsskript, Docker Compose, dazu optional Jellyfin und Samba |
-| `scripts` | Mac-Paket bauen, fehlende Übersetzungen finden |
+| `server` | The server (Node.js, no build step) |
+| `admin` | The admin area in the browser |
+| `packages/shared` | API types, connection to the server |
+| `packages/ui` | Shared interface components (admin area and web apps) |
+| `deploy` | Install script, Docker Compose, optional Jellyfin and Samba |
+| `scripts` | Build the Mac package, find missing translations |
 
 In `server/src`:
 
-| Ordner | Inhalt |
+| Folder | What it is |
 | --- | --- |
-| `api` | Schnittstelle für die Apps: HTTP und Live-Verbindung |
-| `home` | Geräte, Räume, Szenen, Abläufe, Plugins |
-| `storage` | Dateien, Fotos und Medien auf dem Speicher, dazu der verschlüsselte Tresor von Nido Passwords |
-| `network` | Heimnetz, Nido Connect, Verknüpfung |
-| `core` | Anmeldung, Datenbank, Einstellungen, Sicherung |
+| `api` | Interface for the apps: HTTP and live connection |
+| `home` | Devices, rooms, scenes, routines, plugins |
+| `storage` | Files, photos and media on your storage, plus the encrypted vault of Nido Passwords |
+| `network` | Home network, Nido Connect, linking |
+| `core` | Sign-in, database, settings, backups |
 
-Die Oberflächen von Photos, Files, Media und Passwords liegen nicht hier, sondern in den App-Repos. Der Server verwaltet nur die Daten dazu. Den Tresor von Nido Passwords kann er nicht öffnen: Verschlüsselt wird auf den Geräten, der Schlüssel kommt nie zum Server.
+The interfaces of Photos, Files, Media and Passwords are not in here but in the app repos. The server only manages their data. It cannot open the Nido Passwords vault: encryption happens on your devices and the key never reaches the server.
 
-`packages/` wird hier gepflegt. [nido-app-desktop](https://github.com/nidohome/nido-app-desktop) hat eine Kopie und holt sie mit `npm run sync:shared`.
+`packages/` is maintained here. [nido-app-desktop](https://github.com/nidohome/nido-app-desktop) has a copy and updates it with `npm run sync:shared`.
 
-## Einstellungen
+## Settings
 
-| Variable | Bedeutung |
+| Variable | Meaning |
 | --- | --- |
-| `NIDO_PORT`, `NIDO_HTTPS_PORT` | Ports, sonst 8080 und 8443 |
-| `NIDO_DATA` | Ordner für Datenbank und Einstellungen |
-| `NIDO_PLUGINS` | Ordner mit den mitgelieferten Plugins |
-| `NIDO_THEMES` | Ordner mit den mitgelieferten Themes |
-| `NIDO_WEB` | Ordner mit gebauten Web-Apps aus nido-app-desktop. Ohne ihn liefert der Server nur die Verwaltung aus |
+| `NIDO_PORT`, `NIDO_HTTPS_PORT` | Ports, 8080 and 8443 by default |
+| `NIDO_DATA` | Folder for the database and settings |
+| `NIDO_PLUGINS` | Folder with the bundled plugins |
+| `NIDO_THEMES` | Folder with the bundled themes |
+| `NIDO_WEB` | Folder with the built web apps from nido-app-desktop. Without it the server only serves the admin area |
 
-## Entwickeln
+## Develop
 
 ```
-npm run dev                     Server, startet bei Änderungen neu
-npm run dev -w @nido/admin      Verwaltung mit Live-Vorschau
-npm test                        Tests
-npm run typecheck               Typen prüfen
+npm run dev                     server, restarts on changes
+npm run dev -w @nido/admin      admin area with live preview
+npm test                        tests
+npm run typecheck               check types
 ```
 
-## Foto-Backup
+## Photo backup
 
-Freiwillig, einzustellen in der Verwaltung unter *Sicherungen*. Nido kopiert Fotos und Dateien auf eine zweite Platte oder ein eingebundenes anderes NAS. Ziel, Umfang, Zeitplan, Aufbewahrung und Prüfung sind wählbar. Wer schon anders sichert, lässt es aus.
+Optional, set up in the admin area under *Backups*. Nido copies photos and files to a second disk or to another mounted NAS. You choose the target, scope, schedule, retention and verification. If you already back up another way, leave it off.
 
-- Im Ziel liegen normale Ordner und Dateien, dazu eine Anleitung zum Wiederherstellen.
-- Auf Wunsch verschlüsselt, mit eigenem Passwort und Ersatzcode. Dann sind auch Namen, Alben und Konten nicht lesbar. Sichtbar bleiben Anzahl, ungefähre Größe und Zeitpunkt der Dateien. Einschalten, Ausschalten und ein neues Passwort gehen jederzeit, Vorhandenes stellt Nido beim nächsten Lauf um.
-- Verschlüsselt wird jede Datei einzeln mit AES-256-GCM, das Passwort schützt scrypt. Das Format steht in `server/src/storage/vault.ts`. `Nido-Backup öffnen.html` auf der Platte öffnet alles im Browser, ohne Nido und ohne Internet.
-- Den Schlüssel merkt sich der Server in `backup-key.json` im Datenordner. Er steht in keiner Sicherung der Datenbank. Ein neu aufgesetzter Server fragt nach dem Passwort.
-- Ist die Platte nicht da, schreibt Nido nichts und versucht es jede Stunde wieder.
-- Fehlt am Original plötzlich mehr als die Hälfte, entfernt das Backup nichts, bis jemand entscheidet.
+- The target holds normal folders and files, plus instructions for restoring them.
+- It can be encrypted, with its own password and recovery code. Names, albums and accounts are then unreadable too. The number, approximate size and time of the files stay visible. You can turn encryption on or off or change the password at any time, and Nido converts existing files on the next run.
+- Each file is encrypted on its own with AES-256-GCM, and scrypt protects the password. The format is described in `server/src/storage/vault.ts`. `Nido-Backup öffnen.html` on the disk opens everything in a browser, without Nido and without internet.
+- The server keeps the key in `backup-key.json` in the data folder. It is not part of any database backup. A freshly installed server asks for the password.
+- If the disk is not there, Nido writes nothing and tries again every hour.
+- If more than half of the originals suddenly disappear, the backup removes nothing until someone decides.
 
 ## Nido AI
 
-In der Verwaltung unter *Nido AI*. Ein Sprachmodell, das komplett zu Hause rechnet: Es schaltet Geräte und schlägt Abläufe vor, wenn man es in eigenen Worten sagt („Mach es im Wohnzimmer gemütlich“). Im Dashboard gibt es dafür „Frag Nido“ unter der Begrüßung.
+In the admin area under *Nido AI*. A language model that runs entirely at home: it controls devices and suggests routines when you say it in your own words ("Make the living room cozy"). The dashboard has "Ask Nido" below the greeting.
 
-- Rechenprogramm ist llama.cpp, die Modelle sind Qwen3 in drei Größen (1,8 GB, 2,5 GB und 5 GB). Beides lädt Nido erst, wenn ein Admin es ausdrücklich möchte, prüft die Prüfsummen und legt es im Datenordner unter `ai/` ab. Danach braucht die KI kein Internet.
-- Rechnen kann jedes Nido-Gerät im Zuhause. Nido zeigt alle gekoppelten Geräte mit Arbeitsspeicher und schlägt das stärkste vor, ein Mac mini mit Apple-Chip rechnet am schnellsten. Das Gerät mit den Räumen und Geräten fragt dann dort an. Gekoppelt wird wie beim Speicher, mit einem Code.
-- Es gelten die Rechte der Person, die fragt. Türen öffnet Nido AI nie, abschließen schon. Das prüft Nido selbst im Code, nicht das Modell. Abläufe sind nur ein Vorschlag, bis man sie speichert.
-- Mit `NIDO_AI_URL` lässt sich statt des eigenen Rechenprogramms ein schon laufender llama.cpp-Server nutzen.
+- It uses llama.cpp and Qwen3 models in three sizes (1.8 GB, 2.5 GB and 5 GB). Nido only downloads them when an admin explicitly asks for it, verifies the checksums and stores them in the data folder under `ai/`. After that the AI needs no internet.
+- Any Nido device in your home can do the computing. Nido shows all paired devices with their memory and suggests the strongest one; a Mac mini with Apple silicon is the fastest. The device with your rooms then asks that one. You pair them with a code, just like storage.
+- The permissions of the person asking apply. Nido AI never opens doors, but it can lock them. Nido enforces this in its own code, not in the model. Routines are only a suggestion until you save them.
+- Set `NIDO_AI_URL` to use a llama.cpp server that is already running.
 
-## Sprachen
+## Languages
 
-Nido gibt es auf Deutsch und Englisch. Die Sprache stellt man in den Einstellungen ein: für das ganze Zuhause in der Verwaltung, für ein einzelnes Gerät in der Verwaltung oder im Dashboard. Ohne Wahl nimmt jedes Gerät die Sprache seines Browsers oder Systems. Fehlermeldungen kommen in der Sprache des Geräts zurück, Push-Mitteilungen in der Sprache, die das Handy beim Einschalten hatte.
+Nido is available in English and German. You set the language in the settings: for the whole home in the admin area, for a single device in the admin area or on the dashboard. If nothing is set, each device uses the language of its browser or system. Error messages come back in the language of the device, push notifications in the language the phone had when you turned them on.
 
-Geschrieben wird überall auf Deutsch, der deutsche Text ist zugleich der Schlüssel: `t('Gerät entfernen')`, mit Platzhaltern `t('{0} Geräte', n)`. Die Übersetzungen liegen als einfache Liste „deutsch → übersetzt“ in Sprachdateien. Fehlt ein Eintrag, bleibt der deutsche Text stehen.
+Texts in the code are written in German, and the German text is also the key: `t('Gerät entfernen')`, with placeholders `t('{0} Geräte', n)`. Translations are a simple "German → translated" list. If an entry is missing, the German text stays.
 
-- `lang/en.json`: Server und Verwaltung
-- `packages/ui/lang/en.json`: gemeinsame Bausteine wie Anmelden und Mitteilungen
-- `nido-app-desktop/apps/<App>/lang/en.json`: Dashboard, Photos, Files, Media, Control
-- `nido-plugins/<erweiterung>/lang/en.json`: je Erweiterung, auch für ihre Fehlermeldungen
-- Themes bringen Name und Beschreibung im Manifest unter `i18n` mit
+- `lang/en.json`: server and admin area
+- `packages/ui/lang/en.json`: shared components such as sign-in and notifications
+- `nido-app-desktop/apps/<App>/lang/en.json`: dashboard, Photos, Files, Media, Control
+- `nido-plugins/<plugin>/lang/en.json`: one per plugin, including its error messages
+- Themes bring their name and description in the manifest under `i18n`
 
-Fehlende Übersetzungen findet `node scripts/i18n.mjs lang/en.json admin/src`. Eine weitere Sprache braucht einen Eintrag in `packages/shared/src/i18n.ts` und je eine Datei `xx.json` neben den `en.json`.
+`node scripts/i18n.mjs lang/en.json admin/src` finds missing translations. Another language needs an entry in `packages/shared/src/i18n.ts` and an `xx.json` next to each `en.json`.
 
-## VPN von unterwegs
+## VPN for when you are out
 
-In der Verwaltung unter *Von unterwegs*, Abschnitt WireGuard. Der Server ist selbst der VPN-Server, kein fremder Dienst ist beteiligt. Pro Handy wählt man, was durch den Tunnel geht:
+In the admin area under *On the go*, section WireGuard. The server itself is the VPN server, no outside service is involved. For each phone you choose what goes through the tunnel:
 
-- **Alles über Zuhause**: Das ganze Handy surft über den eigenen Anschluss, auch IPv6. Namen fragt es beim eigenen Router. Im fremden WLAN sieht niemand, was aufgerufen wird.
-- **Ganzes Heimnetz**: Nido, Router, Drucker und NAS sind erreichbar, das übrige Internet geht direkt.
-- **Nur Nido**: nur der Nido Server.
+- **Everything through home**: the whole phone uses your home connection, including IPv6. It asks your own router for names. On someone else's Wi-Fi nobody sees what you open.
+- **Whole home network**: Nido, router, printer and NAS are reachable, everything else goes directly to the internet.
+- **Only Nido**: just the Nido Server.
 
-Für die ersten beiden leitet der Server weiter (Linux, `iptables`, `ip_forward` muss an sein, Docker macht das meist schon). Jedes Handy darf nur so weit, wie es eingerichtet ist, auch wenn jemand am Handy seinen Tunnel ändert. Dazu braucht es eine Portfreigabe für UDP im Router und eine DynDNS-Adresse. Am iPhone schaltet „Bei Bedarf aktivieren“ in der WireGuard-App den Tunnel überall ein außer im eigenen WLAN, unter Android „Durchgehend aktives VPN“. Die Verwaltung zeigt das nach dem QR-Code Schritt für Schritt.
+For the first two the server forwards traffic (Linux, `iptables`, `ip_forward` has to be on, which Docker usually does already). Each phone only gets as far as you set it up, even if someone changes the tunnel on the phone. You need a UDP port forward in your router and a dynamic DNS address. On the iPhone, "On-Demand Activation" in the WireGuard app turns the tunnel on everywhere except on your own Wi-Fi; on Android it is "Always-on VPN". After the QR code, the admin area shows this step by step.
 
-## Veröffentlichen
+## Releasing
 
-1. Als Secret `NIDO_REPOS_TOKEN` ein GitHub-Token mit Lesezugriff auf nido-plugins, nido-themes und nido-app-desktop hinterlegen, solange diese Repos privat sind.
-2. `VERSION` in `server/src/core/config.ts` setzen und ein passendes Tag pushen, zum Beispiel `v0.1.0`. GitHub testet, baut und startet das Image einmal zur Probe. Danach liegen das Image `nido-server` und das Mac-Paket `nido-mac` bei ghcr.io.
-3. Beim ersten Mal beide Pakete auf GitHub öffentlich stellen. Der Quellcode des Servers ist darin für jeden lesbar, auch wenn das Repo privat bleibt.
-4. `deploy/install.sh` in das Repo nido-website kopieren, damit es unter `nidohome.org/install.sh` liegt.
+1. While nido-plugins, nido-themes and nido-app-desktop are private, add a GitHub token with read access to them as the secret `NIDO_REPOS_TOKEN`.
+2. Set `VERSION` in `server/src/core/config.ts` and push a matching tag, for example `v0.1.0`. GitHub tests, builds and starts the image once as a trial. After that the image `nido-server` and the Mac package `nido-mac` are on ghcr.io.
+3. The first time, make both packages public on GitHub. They contain the server's source code, readable for everyone, even if the repo stays private.
+4. Copy `deploy/install.sh` to the nido-website repo so it is available at `nidohome.org/install.sh`.
 
-## Updates und Mitteilungen
+## Updates and notifications
 
-In der Verwaltung unter *Einstellungen*. Nido fragt zweimal am Tag bei GitHub nach einer neuen Version (abschaltbar) und installiert sie per Knopf oder nachts. Im Docker-Container übernimmt das der Update-Helfer aus `deploy/docker-compose.yml`, auf dem Mac `install.sh`, aus dem Quellcode `git` und `npm`. Vor jedem Update legt Nido eine Sicherung an.
+In the admin area under *Settings*. Nido asks GitHub for a new version twice a day (you can turn this off) and installs it at the press of a button or at night. In Docker the update helper from `deploy/docker-compose.yml` does this, on the Mac `install.sh`, from source `git` and `npm`. Nido creates a backup before every update.
 
-Push-Mitteilungen laufen über Web Push direkt vom Server zum Push-Dienst des Browsers, verschlüsselt und ohne Vermittler. Das braucht eine sichere Verbindung: `localhost`, Tailscale oder ein anderes gültiges Zertifikat. Auf dem iPhone geht es mit Nido als Web-App auf dem Home-Bildschirm.
+Push notifications use Web Push, directly from the server to the browser's push service, encrypted and with nobody in between. This needs a secure connection: `localhost`, Tailscale or another valid certificate. On the iPhone it works with Nido as a web app on the Home Screen.
 
 ## Themes
 
-In der Verwaltung unter *Aussehen*. Ein Theme ist CSS mit Bildern und Schriften und darf das Aussehen aller Oberflächen frei ändern. JavaScript und Dateien aus dem Internet sind nicht erlaubt. Mitgeliefert werden die Themes aus dem Repo nido-themes, dort steht auch, wie man eigene baut. Eigene liegen im Datenordner unter `themes/`.
+In the admin area under *Appearance*. A theme is CSS with images and fonts and may freely change the look of all interfaces. JavaScript and files from the internet are not allowed. The bundled themes come from [nido-themes](https://github.com/nidohome/nido-themes), which also explains how to build your own. Yours are stored in the data folder under `themes/`.
 
-## Platten und RAID
+## Disks and RAID
 
-In der Verwaltung unter *Speicher* stehen alle Nido-Geräte im Zuhause, jedes mit seinen Schächten, Platten und Speicherverbünden.
+The admin area shows all Nido devices in your home under *Storage*, each with its bays, disks and storage pools.
 
-- Erkannt wird Linux-RAID (Synology, QNAP, UGREEN, Asustor, TerraMaster und die meisten Homeserver), Synology SHR, ZFS und Btrfs über mehrere Platten. Dazu einzelne Platten, USB-Platten und Netzwerkfreigaben.
-- Alles kommt aus `/sys` und `/proc`. Das sieht auch der Docker-Container ohne Sonderrechte. Für ZFS braucht es zusätzlich das Programm `zpool`.
-- Die Zahl der Schächte kommt aus dem Modell. Kennt Nido es nicht, zählt es die Platten und man trägt die richtige Zahl selbst ein.
-- Jeder Ordner zeigt, auf welchem Verbund er liegt, wie viel frei ist und wie viele Platten ausfallen dürfen.
-- Fehlt eine Platte, fällt ein Verbund aus oder wird eine Platte heißer als 60 °C, meldet Nido das einmal. Wird ein Verbund wiederhergestellt, warten Fotosuche und Foto-Backup, bis er fertig ist.
-- Andere Nido-Geräte findet der Server im Heimnetz (mDNS, Kennung im TXT-Eintrag). In ihre Platten schaut er erst nach dem Koppeln mit einem Code vom anderen Gerät. Gekoppelte Geräte sehen nur Platten und RAID, keine Dateien. Das verknüpfte Nido Speicher ist ohne Code dabei.
-- Der Schalter *Beispielgeräte zeigen* blendet ein Synology mit SHR, ein UGREEN mitten in der Wiederherstellung und einen Homeserver mit ZFS ein. Sie laufen durch denselben Lesecode wie ein echtes Gerät (`server/src/storage/hardware-demo.ts`).
+- Nido recognizes Linux RAID (Synology, QNAP, UGREEN, Asustor, TerraMaster and most home servers), Synology SHR, ZFS and Btrfs across several disks. Also single disks, USB disks and network shares.
+- Everything comes from `/sys` and `/proc`, which the Docker container can see without special rights. ZFS also needs the `zpool` program.
+- The number of bays comes from the model. If Nido does not know the model, it counts the disks and you enter the right number yourself.
+- Each folder shows which pool it is on, how much space is left and how many disks may fail.
+- If a disk goes missing, a pool fails or a disk gets hotter than 60 °C, Nido tells you once. While a pool is rebuilding, photo search and photo backup wait until it is done.
+- The server finds other Nido devices on the home network (mDNS, id in the TXT record). It only looks at their disks after you pair them with a code from the other device. Paired devices see disks and RAID only, no files. The linked Nido storage needs no code.
+- The switch *Show sample devices* adds a Synology with SHR, a UGREEN in the middle of a rebuild and a home server with ZFS. They run through the same code as a real device (`server/src/storage/hardware-demo.ts`).
 
-## Sicherheit
+## Security
 
-- Es gibt keine Standard-Passwörter. Ohne PIN macht Nido keine Tür auf.
-- Jedes Gerät hat seinen eigenen Zugang und lässt sich in der Verwaltung sperren.
-- Im Heimnetz läuft Nido über HTTP, verschlüsselt über `https://nido.local:8443` mit eigenem Zertifikat.
-- Die Ports 8080 und 8443 nie im Router freigeben. Für unterwegs gibt es in der Verwaltung Nido Connect (Port 8444, nur für Nido-Apps mit eigenem Schlüssel), Tailscale (ohne Portfreigabe) und WireGuard für Geübte. Foto-Links lassen sich dort auch öffentlich machen, erreichbar ist dann nur die Gästeseite.
+- There are no default passwords. Without a PIN, Nido does not open any door.
+- Every device has its own access and can be blocked in the admin area.
+- On the home network Nido runs over HTTP, and encrypted over `https://nido.local:8443` with its own certificate.
+- Never forward ports 8080 and 8443 in your router. For access from outside, the admin area offers Nido Connect (port 8444, only for Nido apps with their own key), Tailscale (no port forward) and WireGuard for experienced users. You can also make photo links public there, in which case only the guest page is reachable.
 
-## Stand
+## Status
 
-Automatische Tests laufen durch. Das Installationsskript ist auf einem Mac getestet, mit nachgeahmtem Download-Server. Der Docker-Weg darin lief nur mit nachgeahmtem Docker. Docker, Tailscale, Nido Connect und echte Geräte sind noch nicht getestet. Platten und RAID sind nur mit nachgebauten Systemdateien getestet, noch nicht auf einem echten NAS.
+The automated tests pass. The install script was tested on a Mac with a simulated download server, and its Docker path only with a simulated Docker. Docker, Tailscale, Nido Connect and real devices are not tested yet. Disks and RAID were only tested with recreated system files, not on a real NAS.
 
-## Lizenz
+## License
 
-[AGPL-3.0](LICENSE), © 2026 Mio und Sandro. Jeder darf Nido nutzen, ändern und weitergeben. Wer eine geänderte Fassung weitergibt oder für andere betreibt, muss seinen Code ebenfalls offenlegen. Fremde Bausteine behalten ihre eigene Lizenz. Name und Logo gehören nicht dazu.
+[AGPL-3.0](LICENSE), © 2026 Mio and Sandro. Anyone may use, change and share Nido. If you share a modified version or run it for others, you have to publish your code too. Third-party components keep their own licenses. The name and logo are not included.
