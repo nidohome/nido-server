@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Connect, homeNet, peerConfig, wgKeys } from '../src/network/connect.ts';
-import { App, server, setup } from './helpers.ts';
+import { App, fakeWireguard, server, setup } from './helpers.ts';
 
 let s: Awaited<ReturnType<typeof server>>, admin: App;
+const wireguard = fakeWireguard();
 before(async () => { s = await server(); admin = await setup(s.base); });
-after(() => s.clean());
+after(async () => { await s.clean(); wireguard(); });
 
 const ROUTE = 'Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\nwg0\t0056000A\t00000000\t0001\t0\t0\t0\t00FFFFFF\neth0\t00000000\t01B2A8C0\t0003\t0\t0\t0\t00000000\neth0\t00B2A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\n';
 const IFACES = { eth0: [{ address: '192.168.178.20', netmask: '255.255.255.0', family: 'IPv4', internal: false, mac: '', cidr: null }], docker0: [{ address: '172.17.0.1', netmask: '255.255.0.0', family: 'IPv4', internal: false, mac: '', cidr: null }] } as never;
@@ -28,6 +29,8 @@ test('Tunnel fürs Handy: nur Nido, Heimnetz oder alles mit eigenem DNS', () => 
 });
 
 test('Handy mit „Alles über Zuhause“ koppeln, Modus steht in der Liste', async () => {
+  // Ob der Rechner weiterleitet, auf dem der Test läuft, soll keine Rolle spielen
+  (s.connect as any).netCache = { at: Date.now(), v: { subnets: ['192.168.178.0/24'], gateway: '192.168.178.1', iface: 'eth0', forwarding: true } };
   await admin.ok('PATCH', '/api/connect', { enabled: true, host: 'abc.myfritz.net' });
   assert.equal((await admin.req('POST', '/api/connect/peers', { name: 'Handy', mode: 'irgendwas' })).status, 400);
   const p = await admin.ok('POST', '/api/connect/peers', { name: 'Handy', mode: 'all' });

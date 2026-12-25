@@ -33,7 +33,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - run: npm test 2>&1 | tee test.log
+        shell: bash
+      # Shows the failed tests on the run page, the full log is only visible when signed in
+      - if: failure() && hashFiles('test.log') != ''
+        run: |
+          sed -n '/failing tests:/,$p' test.log | head -c 60000 > failed.txt
+          { echo '```'; cat failed.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep '^✖ ' failed.txt | grep -v 'failing tests:' | head -10 | sed 's/^/::error::/' || true
 
   # Dashboard, Photos, Files, Media and Control
   webapps:

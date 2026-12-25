@@ -1,7 +1,7 @@
 import { createSocket } from 'node:dgram';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import type { ClientMessage, ServerEvent, Snapshot } from '@nido/shared';
 import { startNido } from '../src/main.ts';
 
@@ -23,6 +23,13 @@ export async function fakeWiz(mac = 'a8bb50aabbcc', port = 0) {
   });
   await new Promise<void>((ok) => s.bind(port, '127.0.0.1', ok));
   return { lamp, log, port: s.address().port, close: () => s.close() };
+}
+/** Nachgebautes WireGuard: Unter Linux ruft Nido die Programme wirklich auf, hier sollen sie nichts am Netz ändern */
+export function fakeWireguard() {
+  const bin = mkdtempSync(join(tmpdir(), 'wg-')), path = process.env.PATH;
+  for (const n of ['wg', 'wg-quick']) writeFileSync(join(bin, n), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  process.env.PATH = `${bin}${delimiter}${path}`;
+  return () => { process.env.PATH = path; rmSync(bin, { recursive: true, force: true }); };
 }
 export async function server(dir = mkdtempSync(join(tmpdir(), 'nido-')), over: Parameters<typeof startNido>[0] = {}) {
   const n = await startNido({ dataDir: dir, port: 0, httpsPort: 0, mdns: false, ...over }), base = `http://127.0.0.1:${n.cfg.port}`;

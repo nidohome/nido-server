@@ -2,6 +2,12 @@
 
 What changed, why and in which file. Newest entries first. Entries before 2026-12-25 are in German.
 
+## 2026-12-25 · Tests pass on Linux
+
+- Two tests called the real WireGuard programs on Linux and failed wherever those are missing, for example on GitHub. They now use a stand-in
+  (`fakeWireguard` in `server/test/helpers.ts`). Nido itself did not change.
+- If tests fail on GitHub, the run page now names them (`.github/workflows/build.yml`).
+
 ## 2026-12-25 · Repository in English
 
 - README, GitHub workflow and package description are in English now, with an English screenshot (`docs/images/admin.jpg`).

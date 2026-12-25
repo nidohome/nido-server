@@ -8,11 +8,12 @@ import sharp from 'sharp';
 import { wgKeys } from '../src/network/connect.ts';
 import { parse } from '../src/storage/media.ts';
 import { dateFromName } from '../src/storage/photos.ts';
-import { App, server, setup, until } from './helpers.ts';
+import { App, fakeWireguard, server, setup, until } from './helpers.ts';
 
 let s: Awaited<ReturnType<typeof server>>, admin: App, ben: App, benId = '', nas = '', src = '';
 const jpg = (color: string, date?: string, gps = false) => sharp({ create: { width: 800, height: 600, channels: 3, background: color } }).jpeg().withExif({ IFD0: { Model: 'Testkamera' }, ...(date ? { IFD2: { DateTimeOriginal: date } } : {}), ...(gps ? { IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '52/1 30/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '13/1 24/1 0/1' } } : {}) }).toBuffer();
 const E = encodeURIComponent;
+const wireguard = fakeWireguard();
 before(async () => {
   nas = mkdtempSync(join(tmpdir(), 'nas-')); mkdirSync(join(nas, 'Urlaub')); mkdirSync(join(nas, 'Serien/Dark/Staffel 1'), { recursive: true });
   writeFileSync(join(nas, 'Urlaub/strand.jpg'), await jpg('#3388cc', '2024:07:14 12:30:00', true)); writeFileSync(join(nas, 'Serien/Dark/Staffel 1/Dark.S01E02.Lügen.1080p.mkv'), Buffer.alloc(5000, 7)); writeFileSync(join(nas, 'notiz.txt'), 'Hallo NAS');
@@ -20,7 +21,7 @@ before(async () => {
   benId = (await admin.ok('POST', '/api/users', { name: 'Ben', role: 'member', password: 'ben-passwort' })).id; ben = await new App(s.base).login('Ben', 'ben-passwort');
   src = (await admin.ok('POST', '/api/storage', { name: 'NAS', path: nas, writable: false, uses: ['photos', 'files', 'media'], access: ['*'], primary: false })).id;
 });
-after(async () => { await s.clean(); rmSync(nas, { recursive: true, force: true }); });
+after(async () => { await s.clean(); wireguard(); rmSync(nas, { recursive: true, force: true }); });
 
 test('Dateien: hochladen, spulen, Papierkorb, zurückholen', async () => {
   const body = new TextEncoder().encode('0123456789'); await ben.ok('POST', '/api/files/mkdir', { path: 'me', name: 'Steuer' });
